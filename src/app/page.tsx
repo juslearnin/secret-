@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Amplify } from "aws-amplify";
-import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUser } from "aws-amplify/auth";
+import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUser, fetchUserAttributes } from "aws-amplify/auth";
 import { CalendarDays, Gift, Leaf, LogOut, Plus, Users, Snowflake, ArrowRight, Sparkles } from "lucide-react";
 import { api, createProfile, groupsApi, type Group } from "@/lib/api";
 import { PrivacyGuidance, RestrictionPicker } from "@/components/restriction-picker";
@@ -13,10 +13,11 @@ if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_COGNITO_USER_POOL_I
   Amplify.configure({ Auth: { Cognito: { userPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID, userPoolClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID, region } } });
 }
 
-type Mode = "home" | "dashboard" | "create" | "join" | "detail" | "wishlist" | "restrictions" | "settings" | "assignment";
+type Mode = "home" | "dashboard" | "create" | "join" | "detail" | "wishlist" | "restrictions" | "settings" | "assignment" | "profile";
 export default function Home() {
   const [mode, setMode] = useState<Mode>("home");
   const [user, setUser] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
   const [token, setToken] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
   const [selected, setSelected] = useState<Group | null>(null);
@@ -41,6 +42,9 @@ export default function Home() {
 
   useEffect(() => { void restore(); }, []);
   useEffect(() => {
+    if (!user && !demo && mode !== "home") { setMode("home"); setAuthMode("login"); }
+  }, [user, demo, mode]);
+  useEffect(() => {
     if (mode === "assignment" && assignment) {
       setEffect("reveal");
       const timer = window.setTimeout(() => setEffect(null), 2200);
@@ -48,7 +52,7 @@ export default function Home() {
     }
   }, [mode, assignment]);
   async function restore() {
-    try { const current = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (jwt) { setUser(current.username); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
+    try { const current = await getCurrentUser(); const attributes = await fetchUserAttributes(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (jwt) { setUser(current.username); setProfileEmail(attributes.email || ""); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
   }
   async function loadGroups(jwt = token) {
     if (demo) return;
@@ -62,7 +66,7 @@ export default function Home() {
     try {
       if (authMode === "signup") { await signUp({ username: email, password, options: { userAttributes: { email } } }); setAuthMode("verify"); setMessage("Check your email for a verification code."); }
       else if (authMode === "verify") { await confirmSignUp({ username: email, confirmationCode: String(form.get("code") || "") }); setAuthMode("login"); setMessage("Email verified. You can now sign in."); }
-      else { await signIn({ username: email, password }); const u = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); setUser(u.username); setToken(jwt); setMode("dashboard"); await createProfile(jwt, { email }); await loadGroups(jwt); }
+      else { await signIn({ username: email, password }); const u = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); setUser(u.username); setProfileEmail(email); setToken(jwt); setMode("dashboard"); await createProfile(jwt, { email }); await loadGroups(jwt); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
   async function submitGroup(form: FormData) {
@@ -75,7 +79,7 @@ export default function Home() {
       else { const code = String(form.get("code") || "").trim(); await groupsApi.join(token, code); setMessage("You joined the group."); setMode("dashboard"); await loadGroups(); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
-  async function logout() { if (!demo) await signOut(); setDemo(false); setToken(""); setUser(""); setGroups([]); setSelected(null); setMode("home"); }
+  async function logout() { if (!demo) await signOut(); setDemo(false); setToken(""); setUser(""); setProfileEmail(""); setGroups([]); setSelected(null); setMode("home"); }
   async function openGroup(group: Group) {
     if (demo) { setSelected(group); setMode("detail"); return; }
     setBusy(true); setMessage("");
@@ -84,7 +88,10 @@ export default function Home() {
     finally { setBusy(false); }
   }
   async function runAction(action: () => Promise<unknown>, success: string) { if (actionLock.current) return; actionLock.current = true; setBusy(true); setMessage(""); try { const result = await action(); if (success === "You left the group.") { setSelected(null); setMode("dashboard"); await loadGroups(); } else if (success === "Dropout request completed.") await loadGroups(); setMessage(success); setEffect(success === "Draw request completed." ? "draw" : "confetti"); window.setTimeout(() => setEffect(null), success === "Draw request completed." ? 2600 : 1700); return result; } catch (e) { setMessage(errorText(e)); } finally { actionLock.current = false; setBusy(false); } }
-  const goTo = (next: Mode) => { setMessage(""); setMode(next); };
+  const goTo = (next: Mode) => {
+    if (next !== "home" && !user) { setMode("home"); setAuthMode("login"); setMessage("Sign in to access your account and exchanges."); return; }
+    setMessage(""); setMode(next);
+  };
 
   return <main className="min-h-screen bg-[#f7f3e8] text-[#213c31]">
     {mode === "home" && <LandingChristmasAtmosphere/>}
@@ -92,6 +99,8 @@ export default function Home() {
     {mode === "assignment" && assignment && <div className="fixed inset-0 z-40 overflow-auto bg-[#f7f3e8]"><StorybookReveal recipient={assignmentText(assignment)} onBack={() => goTo("detail")}/></div>}
     {selected?.invitationCode && <div className="fixed bottom-5 right-5 z-20 max-w-[240px] rounded-2xl border border-[#d9cfbb] bg-[#fffdf7] p-3 shadow-lg"><p className="mb-2 text-xs text-[#667366]">Private invitation</p><InvitationSeal><span className="px-3 py-2 text-xs">{selected.invitationCode}</span></InvitationSeal></div>}
     {busy && <div className="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-full bg-[#245543] px-4 py-2 text-sm text-white"><LoadingSnowflake/> Working on it…</div>}
+    {user && <button className="fixed bottom-5 left-5 z-20 rounded-full border border-[#d2c7b1] bg-[#fffdf7] px-4 py-2 text-sm font-semibold text-[#245543] shadow" onClick={() => goTo("profile")}>Profile</button>}
+    {mode === "profile" && user && <ProfileScreen username={user} email={profileEmail} demo={demo} onBack={() => goTo("dashboard")} onLogout={logout}/>}
     <header className="sticky top-0 z-20 border-b border-[#e7ddca] bg-[#fbf8f0]/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><button onClick={() => goTo(user ? "dashboard" : "home")} className="flex items-center gap-2 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#245543] text-[#fffaf0]"><Gift size={20}/></span><span className="font-serif text-xl font-semibold tracking-tight">Secret Santa, <i className="text-[#a34343]">Sorted</i></span></button>
         <nav className="flex items-center gap-2 text-sm">{user ? <><button className="navlink" onClick={() => goTo("dashboard")}>My groups</button><button className="navlink hidden sm:block" onClick={() => goTo("create")}>Create group</button><button className="navlink" title="Sign out" onClick={logout}><LogOut size={17}/></button></> : <><button className="navlink" onClick={() => setAuthMode("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Get started</button></>}</nav>
@@ -120,3 +129,4 @@ function errorText(e: unknown) { return e instanceof Error ? e.message : "Someth
 function assignmentText(value: unknown): string { if (!value || typeof value !== "object") return "Assignment response received, but the recipient field is not documented by the backend yet."; const obj=value as Record<string,unknown>; return String(obj.recipientName ?? obj.recipient ?? obj.assignedTo ?? "Assignment received; recipient field unavailable."); }
 function Info({icon,label,value}:{icon:React.ReactNode;label:string;value:string}){return <div><span className="flex items-center gap-2 text-xs uppercase tracking-wider text-[#778276]">{icon}{label}</span><p className="mt-2 font-medium">{value}</p></div>}
 function Action({label,onClick}:{label:string;onClick:()=>void}){return <button onClick={onClick} className="rounded-xl bg-[#fffdf7] px-4 py-3 text-left text-sm font-medium hover:bg-white">{label} <ArrowRight className="float-right" size={16}/></button>}
+function ProfileScreen({username,email,demo,onBack,onLogout}:{username:string;email:string;demo:boolean;onBack:()=>void;onLogout:()=>void}){return <div className="fixed inset-0 z-30 overflow-y-auto bg-[#f7f3e8] px-5 py-12"><div className="mx-auto max-w-xl"><button onClick={onBack} className="text-sm text-[#56705f]">← Back to dashboard</button><p className="mt-8 text-xs font-bold uppercase tracking-[.16em] text-[#a34343]">Your account</p><h1 className="mt-2 font-serif text-4xl">Profile</h1><section className="mt-7 rounded-3xl border border-[#e4dac6] bg-[#fffdf7] p-6"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8eddf] font-serif text-2xl text-[#245543]">{username.charAt(0).toUpperCase()}</div><dl className="mt-6 space-y-5"><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Username</dt><dd className="mt-1 font-medium">{username}</dd></div><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Email</dt><dd className="mt-1 font-medium">{email || "Not available"}</dd></div><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Sign-in provider</dt><dd className="mt-1 font-medium">{demo ? "Demo preview" : "Amazon Cognito"}</dd></div></dl><p className="mt-6 rounded-xl bg-[#f2efe5] p-3 text-sm leading-5 text-[#68766b]">Your session is managed by Cognito. Profile editing is not available until the backend defines a profile update endpoint.</p><button onClick={onLogout} className="mt-6 rounded-full border border-[#d8c5bd] px-5 py-2.5 font-semibold text-[#a34343] hover:bg-[#f8ece8]">Sign out</button></section></div></div>}
