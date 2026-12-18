@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Amplify } from "aws-amplify";
 import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUser } from "aws-amplify/auth";
 import { CalendarDays, Gift, Leaf, LogOut, Plus, Users, Snowflake, ArrowRight, Sparkles } from "lucide-react";
@@ -21,6 +21,7 @@ export default function Home() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [selected, setSelected] = useState<Group | null>(null);
   const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
   const [message, setMessage] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "signup" | "verify" | null>(null);
   const [assignment, setAssignment] = useState<unknown>(null);
@@ -47,7 +48,7 @@ export default function Home() {
     }
   }, [mode, assignment]);
   async function restore() {
-    try { const current = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.idToken?.toString(); if (jwt) { setUser(current.username); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
+    try { const current = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (jwt) { setUser(current.username); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
   }
   async function loadGroups(jwt = token) {
     if (demo) return;
@@ -61,20 +62,28 @@ export default function Home() {
     try {
       if (authMode === "signup") { await signUp({ username: email, password, options: { userAttributes: { email } } }); setAuthMode("verify"); setMessage("Check your email for a verification code."); }
       else if (authMode === "verify") { await confirmSignUp({ username: email, confirmationCode: String(form.get("code") || "") }); setAuthMode("login"); setMessage("Email verified. You can now sign in."); }
-      else { await signIn({ username: email, password }); const u = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.idToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); setUser(u.username); setToken(jwt); setMode("dashboard"); await createProfile(jwt, { email }); await loadGroups(jwt); }
+      else { await signIn({ username: email, password }); const u = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); setUser(u.username); setToken(jwt); setMode("dashboard"); await createProfile(jwt, { email }); await loadGroups(jwt); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
   async function submitGroup(form: FormData) {
     if (demo) { setMessage("This is a read-only demo. Group changes are not saved."); return; }
+    if (mode === "create" && Number(form.get("maxBudget")) < Number(form.get("minBudget"))) { setMessage("Maximum budget must be at least the minimum budget."); return; }
+    if (actionLock.current) return;
     setBusy(true); setMessage("");
     try {
-      if (mode === "create") { const result = await groupsApi.create(token, { name: form.get("name"), minBudget: Number(form.get("minBudget")), maxBudget: Number(form.get("maxBudget")), exchangeDate: form.get("exchangeDate") }); setMessage(`Group created${result.invitationCode ? ` · Invitation code: ${result.invitationCode}` : "."}`); setMode("dashboard"); await loadGroups(); }
-      else { const code = String(form.get("code") || "").trim(); await api(`/groups/${encodeURIComponent(code)}/join`, token, "POST", {}); setMessage("You joined the group."); setMode("dashboard"); await loadGroups(); }
+      if (mode === "create") { const result = await groupsApi.create(token, { name: String(form.get("name") || ""), minBudget: Number(form.get("minBudget")), maxBudget: Number(form.get("maxBudget")), exchangeDate: String(form.get("exchangeDate") || "") }); setMessage(`Group created${result.invitationCode ? ` · Invitation code: ${result.invitationCode}` : "."}`); setMode("dashboard"); await loadGroups(); }
+      else { const code = String(form.get("code") || "").trim(); await groupsApi.join(token, code); setMessage("You joined the group."); setMode("dashboard"); await loadGroups(); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
   async function logout() { if (!demo) await signOut(); setDemo(false); setToken(""); setUser(""); setGroups([]); setSelected(null); setMode("home"); }
-  async function openGroup(group: Group) { setSelected(group); setMode("detail"); }
-  async function runAction(action: () => Promise<unknown>, success: string) { setBusy(true); setMessage(""); try { const result = await action(); setMessage(success); setEffect(success === "Draw request completed." ? "draw" : "confetti"); window.setTimeout(() => setEffect(null), success === "Draw request completed." ? 2600 : 1700); return result; } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); } }
+  async function openGroup(group: Group) {
+    if (demo) { setSelected(group); setMode("detail"); return; }
+    setBusy(true); setMessage("");
+    try { const details = await groupsApi.get(token, group.id); setSelected(details.participants ? { ...details, participants: details.participants.map(({ email: _email, ...participant }) => participant) } : details); setMode("detail"); }
+    catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function runAction(action: () => Promise<unknown>, success: string) { if (actionLock.current) return; actionLock.current = true; setBusy(true); setMessage(""); try { const result = await action(); if (success === "You left the group.") { setSelected(null); setMode("dashboard"); await loadGroups(); } else if (success === "Dropout request completed.") await loadGroups(); setMessage(success); setEffect(success === "Draw request completed." ? "draw" : "confetti"); window.setTimeout(() => setEffect(null), success === "Draw request completed." ? 2600 : 1700); return result; } catch (e) { setMessage(errorText(e)); } finally { actionLock.current = false; setBusy(false); } }
   const goTo = (next: Mode) => { setMessage(""); setMode(next); };
 
   return <main className="min-h-screen bg-[#f7f3e8] text-[#213c31]">

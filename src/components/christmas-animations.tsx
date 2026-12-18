@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Snowflake } from "lucide-react";
 
 export function LandingChristmasAtmosphere() {
@@ -42,8 +42,15 @@ export function LoadingSnowflake() { return <Snowflake className="loading-snowfl
 
 export function InvitationSeal({ children }: { children: React.ReactNode }) {
   const [opened, setOpened] = useState(false);
-  return <button type="button" onClick={() => setOpened(true)} className={`invitation-seal ${opened ? "seal-opened" : ""}`} aria-label="Open invitation code">
-    <span className="seal-envelope">{children}</span><span className="wax-seal">{opened ? "✧" : "✦"}</span>
+  const [copied, setCopied] = useState(false);
+  const codeRef = useRef<HTMLSpanElement>(null);
+  async function openInvitation() {
+    setOpened(true);
+    try { await navigator.clipboard.writeText(codeRef.current?.textContent || ""); setCopied(true); }
+    catch { setCopied(false); }
+  }
+  return <button type="button" onClick={openInvitation} className={`invitation-seal ${opened ? "seal-opened" : ""}`} aria-label="Open and copy invitation code">
+    <span className="seal-envelope" ref={codeRef}>{children}</span><span className="wax-seal">{copied ? "✓" : opened ? "✧" : "✦"}</span>
   </button>;
 }
 
