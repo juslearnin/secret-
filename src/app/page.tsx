@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Amplify } from "aws-amplify";
 import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUser, fetchUserAttributes } from "aws-amplify/auth";
 import { CalendarDays, Gift, Leaf, LogOut, Plus, Users, Snowflake, ArrowRight, Sparkles } from "lucide-react";
@@ -14,8 +15,10 @@ if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_COGNITO_USER_POOL_I
 }
 
 type Mode = "home" | "dashboard" | "create" | "join" | "detail" | "wishlist" | "restrictions" | "settings" | "assignment" | "profile";
-export default function Home() {
-  const [mode, setMode] = useState<Mode>("home");
+export function SecretSantaApplication({ protectedRoute = false }: { protectedRoute?: boolean }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(protectedRoute ? "dashboard" : "home");
+  const [sessionReady, setSessionReady] = useState(false);
   const [user, setUser] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
   const [token, setToken] = useState("");
@@ -42,8 +45,9 @@ export default function Home() {
 
   useEffect(() => { void restore(); }, []);
   useEffect(() => {
-    if (!user && !demo && mode !== "home") { setMode("home"); setAuthMode("login"); }
-  }, [user, demo, mode]);
+    if (sessionReady && protectedRoute && !user && !demo) router.replace("/");
+    if (sessionReady && !user && !demo && mode !== "home") { setMode("home"); setAuthMode("login"); }
+  }, [user, demo, mode, protectedRoute, router, sessionReady]);
   useEffect(() => {
     if (mode === "assignment" && assignment) {
       setEffect("reveal");
@@ -52,7 +56,21 @@ export default function Home() {
     }
   }, [mode, assignment]);
   async function restore() {
-    try { const current = await getCurrentUser(); const attributes = await fetchUserAttributes(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (jwt) { setUser(current.username); setProfileEmail(attributes.email || ""); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
+    try {
+      const current = await getCurrentUser();
+      const session = await fetchAuthSession();
+      const jwt = session.tokens?.accessToken?.toString();
+      if (!jwt) return;
+      if (!protectedRoute) { router.replace("/app"); return; }
+      const attributes = await fetchUserAttributes().catch(() => ({ email: "" }));
+      setUser(current.username);
+      setProfileEmail(attributes.email || "");
+      setToken(jwt);
+      setMode("dashboard");
+      setSessionReady(true);
+      await loadGroups(jwt);
+    } catch { /* no active Cognito session */ }
+    finally { setSessionReady(true); }
   }
   async function loadGroups(jwt = token) {
     if (demo) return;
@@ -66,7 +84,7 @@ export default function Home() {
     try {
       if (authMode === "signup") { await signUp({ username: email, password, options: { userAttributes: { email } } }); setAuthMode("verify"); setMessage("Check your email for a verification code."); }
       else if (authMode === "verify") { await confirmSignUp({ username: email, confirmationCode: String(form.get("code") || "") }); setAuthMode("login"); setMessage("Email verified. You can now sign in."); }
-      else { await signIn({ username: email, password }); const u = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); setUser(u.username); setProfileEmail(email); setToken(jwt); setMode("dashboard"); await createProfile(jwt, { email }); await loadGroups(jwt); }
+      else { await signIn({ username: email, password }); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); await createProfile(jwt, { email }); router.replace("/app"); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
   async function submitGroup(form: FormData) {
@@ -92,6 +110,8 @@ export default function Home() {
     if (next !== "home" && !user) { setMode("home"); setAuthMode("login"); setMessage("Sign in to access your account and exchanges."); return; }
     setMessage(""); setMode(next);
   };
+
+  if (protectedRoute && (!sessionReady || !user)) return <main className="grid min-h-screen place-items-center bg-[#f7f3e8] text-[#213c31]"><p className="flex items-center gap-3 rounded-full bg-[#fffdf7] px-5 py-3 text-sm"><LoadingSnowflake/> {sessionReady ? "Returning to sign in…" : "Checking your session…"}</p></main>;
 
   return <main className="min-h-screen bg-[#f7f3e8] text-[#213c31]">
     {mode === "home" && <LandingChristmasAtmosphere/>}
