@@ -154,7 +154,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       }
     }}
     onInput={event => { const field = event.target as HTMLInputElement | HTMLTextAreaElement; if (["items", "interests", "dislikes"].includes(field.name)) setWishlist(current => ({ ...current, [field.name]: field.value })); }}
-    className="min-h-screen bg-[#f7f3e8] text-[#213c31]">
+    className="min-h-screen overflow-x-hidden bg-[#f7f3e8] text-[#213c31]">
     {mode === "home" && <LandingChristmasAtmosphere/>}
     <SuccessCelebration kind={effect} recipient={assignment ? assignmentText(assignment) : undefined}/>
     {mode === "assignment" && assignment && <div className="fixed inset-0 z-40 overflow-auto bg-[#f7f3e8]"><StorybookReveal recipient={assignmentText(assignment)} onBack={() => goTo("detail")}/></div>}

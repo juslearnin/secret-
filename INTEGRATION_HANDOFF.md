@@ -9,7 +9,8 @@
 - Central client has methods for all 12 requested route families and handles JSON/empty responses, network errors, unauthorized and forbidden responses. 401/expired-session errors clear the local app session and return the user to sign-in.
 - Group creation/join/details/settings, wishlist/restriction submission, draw, private assignment, leave, dropout, loading and error feedback. Wishlist drafts and restriction selections remain in component memory while navigating within a group; these are drafts, not confirmed persisted values.
 - Invitation code copy interaction, budget validation on creation, action locking for shared action handlers, success feedback only after successful HTTP responses, and explicit read-only demo isolation.
-- Reduced-motion-aware animation styles and responsive Tailwind layouts are present. No browser/device-based responsive QA has been completed.
+- Code quality: removed unused `api` import from the application component, fixed missing `useState` import in `restriction-picker.tsx`, added `overflow-x-hidden` to the main container to prevent horizontal scroll, added `.env.example` documenting required public configuration variables without AWS secrets.
+- Reduced-motion-aware animation styles and responsive Tailwind layouts are present. `overflow-x-hidden` on the main container prevents horizontal scroll. No browser/device-based responsive QA has been completed.
 
 ## Person 1 — backend dependencies
 
