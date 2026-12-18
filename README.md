@@ -1,36 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Secret Santa, Sorted
 
-## Getting Started
+A Next.js frontend for creating and managing Secret Santa exchanges. Authentication uses Amazon Cognito via AWS Amplify Auth; all application data requests go through the configured API Gateway URL. The frontend never connects directly to DynamoDB.
 
-First, run the development server:
+## Required public configuration
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Copy `.env.example` values into the hosting environment and provide the public Cognito region, user pool ID, app client ID, and API Gateway base URL. Region defaults in the client to `ap-southeast-2`; resource identifiers and API URL must be supplied by the infrastructure owner. Never put AWS credentials or app client secrets in `NEXT_PUBLIC_*` values.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Backend contract dependency
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+No backend documentation, OpenAPI schema, or backend implementation was present in this repository when the UI was built. The API client therefore targets the requested HTTP methods and route families, but exact request/response payloads remain dependent on Person 1's contract. In particular, group join currently passes the invitation code as the `{id}` segment; wishlist/restrictions payloads use arrays and require confirmation against the backend; profile creation sends `{ email }`; and draw/assignment property names require confirmation. Adjust `src/lib/api.ts` and its callers to the real contract before deployment. API operations do not report success when an HTTP response fails.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Supported frontend flows
 
-## Learn More
+Cognito sign up, email confirmation, sign in and sign out; group list/create/join; group details; settings, wishlist, restrictions; draw and private self-assignment retrieval; leave/dropout. Backend authorization remains authoritative. Assignment data is requested only from the authenticated user's assignment endpoint.
 
-To learn more about Next.js, take a look at the following resources:
+## Verification and AWS availability
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+This repository contains no configured AWS resource identifiers or deployed endpoint, so live Cognito and API Gateway calls cannot be verified until infrastructure values and backend contracts are provided. No assignments or group operations are simulated locally.
