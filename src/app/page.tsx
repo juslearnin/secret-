@@ -22,13 +22,25 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "signup" | "verify" | null>(null);
   const [assignment, setAssignment] = useState<unknown>(null);
+  const [demo, setDemo] = useState(false);
   const [wishlist, setWishlist] = useState({ items: "", interests: "", dislikes: "" });
+
+  function startDemo() {
+    setDemo(true);
+    setUser("Taylor (demo)");
+    setGroups([{ id: "demo-family", name: "The Winter Family Exchange", organizer: "Taylor", exchangeDate: "2026-12-24", minBudget: 25, maxBudget: 60, participantCount: 6, participants: [{ name: "Taylor (you)" }, { name: "Alex" }, { name: "Jordan" }, { name: "Morgan" }, { name: "Casey" }, { name: "Riley" }], drawStatus: "Planning", invitationCode: "WINTER-DEMO" }]);
+    setSelected(null);
+    setToken("DEMO");
+    setMessage("Demo preview only — sample data is not saved and no AWS services are contacted.");
+    setMode("dashboard");
+  }
 
   useEffect(() => { void restore(); }, []);
   async function restore() {
     try { const current = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.idToken?.toString(); if (jwt) { setUser(current.username); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
   }
   async function loadGroups(jwt = token) {
+    if (demo) return;
     setBusy(true); setMessage("");
     try { const result = await groupsApi.list(jwt); setGroups(Array.isArray(result) ? result : result.groups || []); }
     catch (e) { setMessage(errorText(e)); }
@@ -43,13 +55,14 @@ export default function Home() {
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
   async function submitGroup(form: FormData) {
+    if (demo) { setMessage("This is a read-only demo. Group changes are not saved."); return; }
     setBusy(true); setMessage("");
     try {
       if (mode === "create") { const result = await groupsApi.create(token, { name: form.get("name"), minBudget: Number(form.get("minBudget")), maxBudget: Number(form.get("maxBudget")), exchangeDate: form.get("exchangeDate") }); setMessage(`Group created${result.invitationCode ? ` · Invitation code: ${result.invitationCode}` : "."}`); setMode("dashboard"); await loadGroups(); }
       else { const code = String(form.get("code") || "").trim(); await api(`/groups/${encodeURIComponent(code)}/join`, token, "POST", {}); setMessage("You joined the group."); setMode("dashboard"); await loadGroups(); }
     } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); }
   }
-  async function logout() { await signOut(); setToken(""); setUser(""); setMode("home"); }
+  async function logout() { if (!demo) await signOut(); setDemo(false); setToken(""); setUser(""); setGroups([]); setSelected(null); setMode("home"); }
   async function openGroup(group: Group) { setSelected(group); setMode("detail"); }
   async function runAction(action: () => Promise<unknown>, success: string) { setBusy(true); setMessage(""); try { const result = await action(); setMessage(success); return result; } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); } }
   const goTo = (next: Mode) => { setMessage(""); setMode(next); };
@@ -60,7 +73,9 @@ export default function Home() {
         <nav className="flex items-center gap-2 text-sm">{user ? <><button className="navlink" onClick={() => goTo("dashboard")}>My groups</button><button className="navlink hidden sm:block" onClick={() => goTo("create")}>Create group</button><button className="navlink" title="Sign out" onClick={logout}><LogOut size={17}/></button></> : <><button className="navlink" onClick={() => setAuthMode("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Get started</button></>}</nav>
       </div>
     </header>
-    {message && <div role="status" className="mx-auto mt-4 max-w-6xl px-5"><div className="rounded-xl border border-[#dbc9a9] bg-[#fffdf7] px-4 py-3 text-sm">{message}<button className="float-right text-[#a34343]" onClick={() => setMessage("")}>Dismiss</button></div></div>}
+    {!user && mode === "home" && <div className="mx-auto max-w-6xl px-5 pt-6"><button onClick={startDemo} className="rounded-full border border-[#cfc4ad] bg-[#fffdf7] px-5 py-2.5 text-sm font-semibold text-[#245543] hover:border-[#245543]">Explore a read-only demo</button></div>}
+    {demo && <div className="border-b border-[#dbc9a9] bg-[#f3e8c9] px-5 py-2 text-center text-sm text-[#594a2b]">Demo preview · read-only sample data · <button className="font-semibold underline" onClick={logout}>Exit demo</button></div>}
+    {message && <div role="status" className="mx-auto mt-4 max-w-6xl px-5"><div className="rounded-xl border border-[#dbc9a9] bg-[#fffdf7] px-4 py-3 text-sm">{message}<button className="float-right text-[#a34343]" onClick={() => setMessage("")}>Dismiss</button></div></div>
 
     {mode === "home" && <><section className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[1.05fr_.95fr] md:py-24"><div className="absolute right-[9%] top-10 text-[#b99551]/50"><Snowflake size={24}/></div><div><p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#a34343]"><Leaf size={15}/> A little less organising, a lot more giving</p><h1 className="max-w-xl font-serif text-5xl leading-[1.08] tracking-tight sm:text-6xl">Make Christmas <span className="text-[#a34343]">feel like Christmas.</span></h1><p className="mt-6 max-w-lg text-lg leading-8 text-[#5c6b60]">Bring your favourite people together, draw names in secret, and make every gift feel thoughtful.</p><div className="mt-8 flex flex-wrap gap-3"><button className="rounded-full bg-[#245543] px-6 py-3 font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Start your exchange <ArrowRight className="ml-2 inline" size={17}/></button><button className="rounded-full border border-[#cfc4ad] bg-[#fffdf7] px-6 py-3 font-semibold hover:border-[#245543]" onClick={() => setAuthMode("login")}>I have an account</button></div></div><div className="relative mx-auto flex aspect-square w-full max-w-[430px] items-center justify-center rounded-[48%] bg-[#eee7d7]"><div className="absolute inset-5 rounded-[48%] border border-[#d3c5a8]"/><div className="relative flex h-56 w-56 rotate-[-3deg] items-center justify-center rounded-3xl border border-[#d9c6a5] bg-[#fffaf0] shadow-[0_20px_45px_-22px_#485d48]"><div className="absolute left-1/2 h-full w-8 -translate-x-1/2 bg-[#a34343]"/><div className="absolute top-1/2 h-8 w-full -translate-y-1/2 bg-[#a34343]"/><div className="absolute -top-8 left-1/2 flex -translate-x-1/2 gap-1"><span className="h-14 w-14 rotate-[-32deg] rounded-full border-[9px] border-[#a34343]"/><span className="h-14 w-14 rotate-[32deg] rounded-full border-[9px] border-[#a34343]"/></div><Sparkles className="relative z-10 text-[#fff1cd]" size={28}/></div><span className="absolute bottom-12 left-8 text-[#245543]"><Leaf size={46}/></span><span className="absolute right-8 top-12 text-[#b99551]"><Sparkles size={25}/></span></div></section><section className="border-y border-[#e6ddca] bg-[#fffdf7]"><div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-3">{[{n:"01",t:"Gather your people",d:"Create a group and invite everyone with a simple code."},{n:"02",t:"Set the little details",d:"Choose the date, budget, and any gifting restrictions."},{n:"03",t:"Let the magic happen",d:"Draw names privately and reveal your recipient when ready."}].map(x=><div key={x.n} className="flex gap-4"><span className="font-serif text-2xl text-[#b99551]">{x.n}</span><div><h2 className="font-serif text-xl">{x.t}</h2><p className="mt-2 leading-6 text-[#657167]">{x.d}</p></div></div>)}</div></section></>}
 

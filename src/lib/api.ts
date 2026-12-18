@@ -16,6 +16,7 @@ export type Wishlist = { items: string[]; interests: string[]; dislikes: string[
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 export async function api<T>(path: string, token: string, method = "GET", body?: unknown): Promise<T> {
+  if (token === "DEMO") throw new Error("Demo preview is read-only. Sign in with a configured Cognito account to make changes.");
   if (!baseUrl) throw new Error("API configuration is missing. Set NEXT_PUBLIC_API_BASE_URL.");
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
     method,

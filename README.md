@@ -10,6 +10,10 @@ Copy `.env.example` values into the hosting environment and provide the public C
 
 No backend documentation, OpenAPI schema, or backend implementation was present in this repository when the UI was built. The API client therefore targets the requested HTTP methods and route families, but exact request/response payloads remain dependent on Person 1's contract. In particular, group join currently passes the invitation code as the `{id}` segment; wishlist/restrictions payloads use arrays and require confirmation against the backend; profile creation sends `{ email }`; and draw/assignment property names require confirmation. Adjust `src/lib/api.ts` and its callers to the real contract before deployment. API operations do not report success when an HTTP response fails.
 
+## Read-only demo
+
+Choose **Explore a read-only demo** on the landing page to browse a sample exchange without AWS configuration. Sample group details are in-memory only and are not persisted. All write/reveal API calls are explicitly blocked in demo mode; sign out using **Exit demo**.
+
 ## Supported frontend flows
 
 Cognito sign up, email confirmation, sign in and sign out; group list/create/join; group details; settings, wishlist, restrictions; draw and private self-assignment retrieval; leave/dropout. Backend authorization remains authoritative. Assignment data is requested only from the authenticated user's assignment endpoint.
