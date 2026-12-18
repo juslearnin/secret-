@@ -14,6 +14,10 @@ No backend documentation, OpenAPI schema, or backend implementation was present 
 
 Choose **Explore a read-only demo** on the landing page to browse a sample exchange without AWS configuration. Sample group details are in-memory only and are not persisted. All write/reveal API calls are explicitly blocked in demo mode; sign out using **Exit demo**.
 
+## Motion and backend gating
+
+Holiday ambience and interaction animations are CSS-based and honor `prefers-reduced-motion`. Confetti and the draw visualization are triggered only after their API request resolves successfully; assignment letter/reveal effects only appear after the authenticated assignment request returns data. Draw visuals represent completion only and never display the mapping. No animation invents or changes assignments.
+
 ## Supported frontend flows
 
 Cognito sign up, email confirmation, sign in and sign out; group list/create/join; group details; settings, wishlist, restrictions; draw and private self-assignment retrieval; leave/dropout. Backend authorization remains authoritative. Assignment data is requested only from the authenticated user's assignment endpoint.

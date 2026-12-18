@@ -6,6 +6,7 @@ import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUse
 import { CalendarDays, Gift, Leaf, LogOut, Plus, Users, Snowflake, ArrowRight, Sparkles } from "lucide-react";
 import { api, createProfile, groupsApi, type Group } from "@/lib/api";
 import { PrivacyGuidance, RestrictionPicker } from "@/components/restriction-picker";
+import { InvitationSeal, LandingChristmasAtmosphere, LoadingSnowflake, StorybookReveal, SuccessCelebration, WrappedGift } from "@/components/christmas-animations";
 
 const region = process.env.NEXT_PUBLIC_COGNITO_REGION || "ap-southeast-2";
 if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID && process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID) {
@@ -24,6 +25,7 @@ export default function Home() {
   const [authMode, setAuthMode] = useState<"login" | "signup" | "verify" | null>(null);
   const [assignment, setAssignment] = useState<unknown>(null);
   const [demo, setDemo] = useState(false);
+  const [effect, setEffect] = useState<"confetti" | "draw" | "reveal" | null>(null);
   const [wishlist, setWishlist] = useState({ items: "", interests: "", dislikes: "" });
 
   function startDemo() {
@@ -37,6 +39,13 @@ export default function Home() {
   }
 
   useEffect(() => { void restore(); }, []);
+  useEffect(() => {
+    if (mode === "assignment" && assignment) {
+      setEffect("reveal");
+      const timer = window.setTimeout(() => setEffect(null), 2200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [mode, assignment]);
   async function restore() {
     try { const current = await getCurrentUser(); const session = await fetchAuthSession(); const jwt = session.tokens?.idToken?.toString(); if (jwt) { setUser(current.username); setToken(jwt); setMode("dashboard"); await loadGroups(jwt); } } catch { /* signed out */ }
   }
@@ -65,10 +74,15 @@ export default function Home() {
   }
   async function logout() { if (!demo) await signOut(); setDemo(false); setToken(""); setUser(""); setGroups([]); setSelected(null); setMode("home"); }
   async function openGroup(group: Group) { setSelected(group); setMode("detail"); }
-  async function runAction(action: () => Promise<unknown>, success: string) { setBusy(true); setMessage(""); try { const result = await action(); setMessage(success); return result; } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); } }
+  async function runAction(action: () => Promise<unknown>, success: string) { setBusy(true); setMessage(""); try { const result = await action(); setMessage(success); setEffect(success === "Draw request completed." ? "draw" : "confetti"); window.setTimeout(() => setEffect(null), success === "Draw request completed." ? 2600 : 1700); return result; } catch (e) { setMessage(errorText(e)); } finally { setBusy(false); } }
   const goTo = (next: Mode) => { setMessage(""); setMode(next); };
 
   return <main className="min-h-screen bg-[#f7f3e8] text-[#213c31]">
+    {mode === "home" && <LandingChristmasAtmosphere/>}
+    <SuccessCelebration kind={effect} recipient={assignment ? assignmentText(assignment) : undefined}/>
+    {mode === "assignment" && assignment && <div className="fixed inset-0 z-40 overflow-auto bg-[#f7f3e8]"><StorybookReveal recipient={assignmentText(assignment)} onBack={() => goTo("detail")}/></div>}
+    {selected?.invitationCode && <div className="fixed bottom-5 right-5 z-20 max-w-[240px] rounded-2xl border border-[#d9cfbb] bg-[#fffdf7] p-3 shadow-lg"><p className="mb-2 text-xs text-[#667366]">Private invitation</p><InvitationSeal><span className="px-3 py-2 text-xs">{selected.invitationCode}</span></InvitationSeal></div>}
+    {busy && <div className="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-full bg-[#245543] px-4 py-2 text-sm text-white"><LoadingSnowflake/> Working on it…</div>}
     <header className="sticky top-0 z-20 border-b border-[#e7ddca] bg-[#fbf8f0]/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><button onClick={() => goTo(user ? "dashboard" : "home")} className="flex items-center gap-2 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#245543] text-[#fffaf0]"><Gift size={20}/></span><span className="font-serif text-xl font-semibold tracking-tight">Secret Santa, <i className="text-[#a34343]">Sorted</i></span></button>
         <nav className="flex items-center gap-2 text-sm">{user ? <><button className="navlink" onClick={() => goTo("dashboard")}>My groups</button><button className="navlink hidden sm:block" onClick={() => goTo("create")}>Create group</button><button className="navlink" title="Sign out" onClick={logout}><LogOut size={17}/></button></> : <><button className="navlink" onClick={() => setAuthMode("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Get started</button></>}</nav>
