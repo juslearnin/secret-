@@ -1,0 +1,195 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Amplify } from "aws-amplify";
+import { signIn, signOut, signUp, confirmSignUp, fetchAuthSession, getCurrentUser, fetchUserAttributes } from "aws-amplify/auth";
+import { CalendarDays, Gift, Leaf, LogOut, Plus, Users, Snowflake, ArrowRight, Sparkles } from "lucide-react";
+import { AuthExpiredError, createProfile, groupsApi, type Group } from "@/lib/api";
+import { PrivacyGuidance, RestrictionPicker } from "@/components/restriction-picker";
+import { InvitationSeal, LandingChristmasAtmosphere, LoadingSnowflake, StorybookReveal, SuccessCelebration } from "@/components/christmas-animations";
+
+const region = process.env.NEXT_PUBLIC_COGNITO_REGION;
+if (typeof window !== "undefined" && region && process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID && process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID) {
+  Amplify.configure({ Auth: { Cognito: { userPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID, userPoolClientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID, region } } });
+}
+
+type Mode = "home" | "dashboard" | "create" | "join" | "detail" | "wishlist" | "restrictions" | "settings" | "assignment" | "profile";
+export function SecretSantaApplication({ protectedRoute = false }: { protectedRoute?: boolean }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(protectedRoute ? "dashboard" : "home");
+  const [sessionReady, setSessionReady] = useState(false);
+  const [user, setUser] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [token, setToken] = useState("");
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [selected, setSelected] = useState<Group | null>(null);
+  const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
+  const restoreStarted = useRef(false);
+  const [message, setMessage] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "verify" | null>(null);
+  const [assignment, setAssignment] = useState<unknown>(null);
+  const [demo, setDemo] = useState(false);
+  const [effect, setEffect] = useState<"confetti" | "draw" | "reveal" | null>(null);
+  const [wishlist, setWishlist] = useState({ items: "", interests: "", dislikes: "" });
+  const [restrictionDraft, setRestrictionDraft] = useState<string[]>([]);
+
+  function startDemo() {
+    setDemo(true);
+    setUser("Taylor (demo)");
+    setGroups([{ id: "demo-family", name: "The Winter Family Exchange", organizer: "Taylor", exchangeDate: "2026-12-24", minBudget: 25, maxBudget: 60, participantCount: 6, participants: [{ name: "Taylor (you)" }, { name: "Alex" }, { name: "Jordan" }, { name: "Morgan" }, { name: "Casey" }, { name: "Riley" }], drawStatus: "Planning", invitationCode: "WINTER-DEMO" }]);
+    setSelected(null);
+    setToken("DEMO");
+    setMessage("Demo preview only — sample data is not saved and no AWS services are contacted.");
+    setMode("dashboard");
+  }
+
+  useEffect(() => { if (!restoreStarted.current) { restoreStarted.current = true; void restore(); } }, []);
+  useEffect(() => { setWishlist({ items: "", interests: "", dislikes: "" }); setRestrictionDraft([]); }, [selected?.id]);
+  useEffect(() => {
+    if (sessionReady && protectedRoute && !user && !demo) router.replace("/");
+    if (sessionReady && !user && !demo && mode !== "home") { setMode("home"); setAuthMode("login"); }
+  }, [user, demo, mode, protectedRoute, router, sessionReady]);
+  useEffect(() => {
+    if (mode === "assignment" && assignment) {
+      setEffect("reveal");
+      const timer = window.setTimeout(() => setEffect(null), 2200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [mode, assignment]);
+  useEffect(() => {
+    if (mode !== "wishlist") return;
+    const form = Array.from(document.forms).find(item => item.elements.namedItem("items"));
+    if (!form) return;
+    for (const key of ["items", "interests", "dislikes"] as const) {
+      const field = form.elements.namedItem(key);
+      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== wishlist[key]) field.value = wishlist[key];
+    }
+  }, [mode, wishlist]);
+  async function restore() {
+    try {
+      const current = await getCurrentUser();
+      const session = await fetchAuthSession();
+      const jwt = session.tokens?.accessToken?.toString();
+      if (!jwt) return;
+      if (!protectedRoute) { router.replace("/app"); return; }
+      const attributes = await fetchUserAttributes().catch(() => ({ email: "" }));
+      setUser(current.username);
+      setProfileEmail(attributes.email || "");
+      setToken(jwt);
+      setMode("dashboard");
+      setSessionReady(true);
+      await loadGroups(jwt);
+    } catch { /* no active Cognito session */ }
+    finally { setSessionReady(true); }
+  }
+  async function loadGroups(jwt = token) {
+    if (demo) return;
+    setBusy(true); setMessage("");
+    try { const result = await groupsApi.list(jwt); setGroups(Array.isArray(result) ? result : result.groups || []); }
+    catch (e) { reportError(e); }
+    finally { setBusy(false); }
+  }
+  async function authSubmit(form: FormData) {
+    if (!region || !process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID || !process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID) { setMessage("Sign-in is not configured yet. Add the public Cognito environment values."); return; }
+    const email = String(form.get("email") || ""); const password = String(form.get("password") || ""); setBusy(true); setMessage("");
+    try {
+      if (authMode === "signup") { await signUp({ username: email, password, options: { userAttributes: { email } } }); setAuthMode("verify"); setMessage("Check your email for a verification code."); }
+      else if (authMode === "verify") { await confirmSignUp({ username: email, confirmationCode: String(form.get("code") || "") }); setAuthMode("login"); setMessage("Email verified. You can now sign in."); }
+      else { await signIn({ username: email, password }); const session = await fetchAuthSession(); const jwt = session.tokens?.accessToken?.toString(); if (!jwt) throw new Error("No authenticated session was returned."); await createProfile(jwt, { email }); router.replace("/app"); }
+    } catch (e) { reportError(e); } finally { setBusy(false); }
+  }
+  async function submitGroup(form: FormData) {
+    if (demo) { setMessage("This is a read-only demo. Group changes are not saved."); return; }
+    if (mode === "create" && Number(form.get("maxBudget")) < Number(form.get("minBudget"))) { setMessage("Maximum budget must be at least the minimum budget."); return; }
+    if (actionLock.current) return;
+    setBusy(true); setMessage("");
+    try {
+      if (mode === "create") { const result = await groupsApi.create(token, { name: String(form.get("name") || ""), minBudget: Number(form.get("minBudget")), maxBudget: Number(form.get("maxBudget")), exchangeDate: String(form.get("exchangeDate") || "") }); setMessage(`Group created${result.invitationCode ? ` · Invitation code: ${result.invitationCode}` : "."}`); setMode("dashboard"); await loadGroups(); }
+      else { const code = String(form.get("code") || "").trim(); await groupsApi.join(token, code); setMessage("You joined the group."); setMode("dashboard"); await loadGroups(); }
+    } catch (e) { reportError(e); } finally { setBusy(false); }
+  }
+  async function logout() { try { if (!demo) await signOut(); clearLocalSession(); } catch (error) { reportError(error); } }
+  function clearLocalSession() { setDemo(false); setToken(""); setUser(""); setProfileEmail(""); setGroups([]); setSelected(null); setMode("home"); }
+  function reportError(error: unknown) {
+    setMessage(errorText(error));
+    if (error instanceof AuthExpiredError) {
+      void signOut().catch(() => undefined).finally(() => { clearLocalSession(); setAuthMode("login"); setMessage("Your session expired. Please sign in again."); });
+    }
+  }
+  async function openGroup(group: Group) {
+    if (demo) { setSelected(group); setMode("detail"); return; }
+    setBusy(true); setMessage("");
+    try { const details = await groupsApi.get(token, group.id); setSelected(details.participants ? { ...details, participants: details.participants.map(({ email: _email, ...participant }) => participant) } : details); setMode("detail"); }
+    catch (error) { reportError(error); }
+    finally { setBusy(false); }
+  }
+  async function runAction(action: () => Promise<unknown>, success: string) { if (actionLock.current) return; actionLock.current = true; setBusy(true); setMessage(""); try { const result = await action(); if (success === "You left the group.") { setSelected(null); setMode("dashboard"); await loadGroups(); } else if (success === "Dropout request completed.") await loadGroups(); setMessage(success); setEffect(success === "Draw request completed." ? "draw" : "confetti"); window.setTimeout(() => setEffect(null), success === "Draw request completed." ? 2600 : 1700); return result; } catch (e) { reportError(e); } finally { actionLock.current = false; setBusy(false); } }
+  const goTo = (next: Mode) => {
+    if (next !== "home" && !user) { setMode("home"); setAuthMode("login"); setMessage("Sign in to access your account and exchanges."); return; }
+    setMessage(""); setMode(next);
+  };
+
+  if (protectedRoute && (!sessionReady || !user)) return <main className="grid min-h-screen place-items-center bg-[#f7f3e8] text-[#213c31]"><p className="flex items-center gap-3 rounded-full bg-[#fffdf7] px-5 py-3 text-sm"><LoadingSnowflake/> {sessionReady ? "Returning to sign in…" : "Checking your session…"}</p></main>;
+
+  return <main
+    onSubmitCapture={event => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const minimum = form.elements.namedItem("minBudget");
+      const maximum = form.elements.namedItem("maxBudget");
+      if (minimum instanceof HTMLInputElement && maximum instanceof HTMLInputElement && (minimum.value === "" || maximum.value === "" || Number(maximum.value) < Number(minimum.value))) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMessage("Enter both budgets and make sure the maximum is at least the minimum.");
+        return;
+      }
+      for (const key of ["items", "interests", "dislikes"] as const) {
+        const field = form.elements.namedItem(key);
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue;
+        const normalized = field.value.split(key === "items" ? "\n" : ",").map(value => value.trim()).filter(Boolean).join(key === "items" ? "\n" : ", ");
+        field.value = normalized;
+        setWishlist(current => ({ ...current, [key]: normalized }));
+      }
+    }}
+    onInput={event => { const field = event.target as HTMLInputElement | HTMLTextAreaElement; if (["items", "interests", "dislikes"].includes(field.name)) setWishlist(current => ({ ...current, [field.name]: field.value })); }}
+    className="min-h-screen bg-[#f7f3e8] text-[#213c31]">
+    {mode === "home" && <LandingChristmasAtmosphere/>}
+    <SuccessCelebration kind={effect} recipient={assignment ? assignmentText(assignment) : undefined}/>
+    {mode === "assignment" && assignment && <div className="fixed inset-0 z-40 overflow-auto bg-[#f7f3e8]"><StorybookReveal recipient={assignmentText(assignment)} onBack={() => goTo("detail")}/></div>}
+    {selected?.invitationCode && !busy && <div className="fixed bottom-5 right-5 z-20 max-w-[240px] rounded-2xl border border-[#d9cfbb] bg-[#fffdf7] p-3 shadow-lg"><p className="mb-2 text-xs text-[#667366]">Private invitation</p><InvitationSeal><span className="px-3 py-2 text-xs">{selected.invitationCode}</span></InvitationSeal></div>}
+    {busy && <div className="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-full bg-[#245543] px-4 py-2 text-sm text-white"><LoadingSnowflake/> Working on it…</div>}
+    {user && <button className="fixed bottom-20 left-5 z-20 rounded-full border border-[#d2c7b1] bg-[#fffdf7] px-4 py-2 text-sm font-semibold text-[#245543] shadow" onClick={() => goTo("profile")}>Profile</button>}
+    {mode === "profile" && user && <ProfileScreen username={user} email={profileEmail} demo={demo} onBack={() => goTo("dashboard")} onLogout={logout}/>}
+    <header className="sticky top-0 z-20 border-b border-[#e7ddca] bg-[#fbf8f0]/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><button onClick={() => goTo(user ? "dashboard" : "home")} className="flex items-center gap-2 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#245543] text-[#fffaf0]"><Gift size={20}/></span><span className="font-serif text-xl font-semibold tracking-tight">Secret Santa, <i className="text-[#a34343]">Sorted</i></span></button>
+        <nav className="flex items-center gap-2 text-sm">{user ? <><button className="navlink" onClick={() => goTo("dashboard")}>My groups</button><button className="navlink hidden sm:block" onClick={() => goTo("create")}>Create group</button><button className="navlink" title="Sign out" onClick={logout}><LogOut size={17}/></button></> : <><button className="navlink" onClick={() => setAuthMode("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Get started</button></>}</nav>
+      </div>
+    </header>
+    {!user && mode === "home" && <div className="mx-auto max-w-6xl px-5 pt-6"><button onClick={startDemo} className="rounded-full border border-[#cfc4ad] bg-[#fffdf7] px-5 py-2.5 text-sm font-semibold text-[#245543] hover:border-[#245543]">Explore a read-only demo</button></div>}
+    {demo && <div className="border-b border-[#dbc9a9] bg-[#f3e8c9] px-5 py-2 text-center text-sm text-[#594a2b]">Demo preview · read-only sample data · <button className="font-semibold underline" onClick={logout}>Exit demo</button></div>}
+    {message && <div role="status" className="mx-auto mt-4 max-w-6xl px-5"><div className="rounded-xl border border-[#dbc9a9] bg-[#fffdf7] px-4 py-3 text-sm">{message}<button className="float-right text-[#a34343]" onClick={() => setMessage("")}>Dismiss</button></div></div>}
+
+    {mode === "home" && <><section className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[1.05fr_.95fr] md:py-24"><div className="absolute right-[9%] top-10 text-[#b99551]/50"><Snowflake size={24}/></div><div><p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#a34343]"><Leaf size={15}/> A little less organising, a lot more giving</p><h1 className="max-w-xl font-serif text-5xl leading-[1.08] tracking-tight sm:text-6xl">Make Christmas <span className="text-[#a34343]">feel like Christmas.</span></h1><p className="mt-6 max-w-lg text-lg leading-8 text-[#5c6b60]">Bring your favourite people together, draw names in secret, and make every gift feel thoughtful.</p><div className="mt-8 flex flex-wrap gap-3"><button className="rounded-full bg-[#245543] px-6 py-3 font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#173d30]" onClick={() => setAuthMode("signup")}>Start your exchange <ArrowRight className="ml-2 inline" size={17}/></button><button className="rounded-full border border-[#cfc4ad] bg-[#fffdf7] px-6 py-3 font-semibold hover:border-[#245543]" onClick={() => setAuthMode("login")}>I have an account</button></div></div><div className="relative mx-auto flex aspect-square w-full max-w-[430px] items-center justify-center rounded-[48%] bg-[#eee7d7]"><div className="absolute inset-5 rounded-[48%] border border-[#d3c5a8]"/><div className="relative flex h-56 w-56 rotate-[-3deg] items-center justify-center rounded-3xl border border-[#d9c6a5] bg-[#fffaf0] shadow-[0_20px_45px_-22px_#485d48]"><div className="absolute left-1/2 h-full w-8 -translate-x-1/2 bg-[#a34343]"/><div className="absolute top-1/2 h-8 w-full -translate-y-1/2 bg-[#a34343]"/><div className="absolute -top-8 left-1/2 flex -translate-x-1/2 gap-1"><span className="h-14 w-14 rotate-[-32deg] rounded-full border-[9px] border-[#a34343]"/><span className="h-14 w-14 rotate-[32deg] rounded-full border-[9px] border-[#a34343]"/></div><Sparkles className="relative z-10 text-[#fff1cd]" size={28}/></div><span className="absolute bottom-12 left-8 text-[#245543]"><Leaf size={46}/></span><span className="absolute right-8 top-12 text-[#b99551]"><Sparkles size={25}/></span></div></section><section className="border-y border-[#e6ddca] bg-[#fffdf7]"><div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-3">{[{n:"01",t:"Gather your people",d:"Create a group and invite everyone with a simple code."},{n:"02",t:"Set the little details",d:"Choose the date, budget, and any gifting restrictions."},{n:"03",t:"Let the magic happen",d:"Draw names privately and reveal your recipient when ready."}].map(x=><div key={x.n} className="flex gap-4"><span className="font-serif text-2xl text-[#b99551]">{x.n}</span><div><h2 className="font-serif text-xl">{x.t}</h2><p className="mt-2 leading-6 text-[#657167]">{x.d}</p></div></div>)}</div></section></>}
+
+    {authMode && <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#17251f]/50 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthMode(null)}}><form action={authSubmit} className="w-full max-w-md rounded-3xl border border-[#e6ddca] bg-[#fffdf7] p-7 shadow-2xl"><button type="button" onClick={()=>setAuthMode(null)} className="float-right text-xl">×</button><p className="text-xs font-bold uppercase tracking-[.18em] text-[#a34343]">{authMode === "signup" ? "A new tradition" : authMode === "verify" ? "One last step" : "Welcome back"}</p><h2 className="mt-2 font-serif text-3xl">{authMode === "signup" ? "Create your account" : authMode === "verify" ? "Verify your email" : "Sign in"}</h2><label className="field-label">Email<input required type="email" name="email" autoComplete="email" className="field-input"/></label>{authMode !== "verify" && <label className="field-label">Password<input required minLength={8} type="password" name="password" autoComplete={authMode === "signup"?"new-password":"current-password"} className="field-input"/></label>}{authMode === "verify" && <label className="field-label">Verification code<input required name="code" className="field-input"/></label>}<button disabled={busy} className="mt-6 w-full rounded-full bg-[#245543] px-5 py-3 font-semibold text-white disabled:opacity-60">{busy ? "Please wait…" : authMode === "signup" ? "Create account" : authMode === "verify" ? "Verify email" : "Log in"}</button><p className="mt-4 text-center text-sm text-[#627065]">{authMode === "login" ? <>New here? <button type="button" className="font-semibold text-[#245543]" onClick={()=>setAuthMode("signup")}>Create an account</button></> : authMode === "signup" ? <>Already a member? <button type="button" className="font-semibold text-[#245543]" onClick={()=>setAuthMode("login")}>Log in</button></> : null}</p></form></div>}
+
+    {mode === "dashboard" && <div className="mx-auto max-w-6xl px-5 py-10"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-[#768276]">Your little corner of Christmas</p><h1 className="mt-1 font-serif text-4xl">Hello, {user.split("@")[0]} <span className="text-[#a34343]">✳</span></h1></div><div className="flex gap-2"><button className="outline-button" onClick={()=>goTo("join")}><Users size={16}/> Join a group</button><button className="solid-button" onClick={()=>goTo("create")}><Plus size={17}/> Create group</button></div></div><div className="mt-10 flex items-center justify-between border-b border-[#d9cfbb] pb-3"><h2 className="font-serif text-2xl">Your exchanges</h2><button className="text-sm text-[#245543] underline" onClick={()=>loadGroups()}>{busy?"Refreshing…":"Refresh"}</button></div>{busy && groups.length===0 ? <p className="py-12 text-center text-[#758075]">Gathering your groups…</p> : groups.length===0 ? <div className="py-16 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e8eddf] text-[#245543]"><Gift/></div><h3 className="mt-4 font-serif text-2xl">A little room for holiday magic</h3><p className="mt-2 text-[#68766b]">Create an exchange or join one with an invitation code.</p></div> : <div className="mt-5 divide-y divide-[#e2dac8]">{groups.map((g,i)=><button key={g.id} onClick={()=>openGroup(g)} className="group flex w-full flex-wrap items-center justify-between gap-4 py-5 text-left hover:bg-[#fffdf7] sm:px-4"><span className="flex items-center gap-4"><span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${i%2?"bg-[#f4e8e4] text-[#a34343]":"bg-[#e8eddf] text-[#245543]"}`}><Gift/></span><span><strong className="block font-serif text-xl">{g.name}</strong><span className="mt-1 block text-sm text-[#748076]">{g.exchangeDate?new Date(g.exchangeDate).toLocaleDateString():"Date to be decided"} · {g.participantCount ?? g.participants?.length ?? "—"} participants</span></span></span><span className="flex items-center gap-5 text-sm"><span className="hidden text-[#69766b] sm:block">{g.minBudget != null && g.maxBudget != null ? `$${g.minBudget}–$${g.maxBudget}` : "Budget TBD"}</span><span className="rounded-full bg-[#e8eddf] px-3 py-1 text-xs text-[#245543]">{g.drawStatus || "Planning"}</span><ArrowRight size={17} className="text-[#b99551] transition group-hover:translate-x-1"/></span></button>)}</div>}</div>}
+    {(mode === "create" || mode === "join") && <div className="mx-auto max-w-xl px-5 py-14"><button className="text-sm text-[#56705f]" onClick={()=>goTo("dashboard")}>← Back to exchanges</button><h1 className="mt-5 font-serif text-4xl">{mode === "create" ? "Start an exchange" : "Join the gathering"}</h1><p className="mt-2 text-[#68766b]">{mode === "create" ? "Set the scene; you can fine-tune things later." : "Enter the invitation code shared with you."}</p><form action={submitGroup} className="mt-8 rounded-3xl border border-[#e4dac6] bg-[#fffdf7] p-6 sm:p-8">{mode === "create" ? <><label className="field-label">Group name<input required name="name" placeholder="The Johnson family" className="field-input"/></label><div className="grid gap-4 sm:grid-cols-2"><label className="field-label">Minimum budget<input required type="number" min="0" step="1" name="minBudget" placeholder="20" className="field-input"/></label><label className="field-label">Maximum budget<input required type="number" min="0" step="1" name="maxBudget" placeholder="50" className="field-input"/></label></div><label className="field-label">Exchange date<input required type="date" name="exchangeDate" className="field-input"/></label></> : <label className="field-label">Invitation code<input required name="code" autoCapitalize="characters" className="field-input" placeholder="e.g. HOLIDAY-24"/></label>}<button disabled={busy} className="solid-button mt-4 w-full justify-center">{busy?"Working…":mode==="create"?"Create group":"Join group"}</button></form></div>}
+    {mode === "detail" && selected && <div className="mx-auto max-w-5xl px-5 py-10"><button onClick={()=>goTo("dashboard")} className="text-sm text-[#56705f]">← All exchanges</button><div className="mt-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase tracking-[.16em] text-[#a34343]">Your exchange</p><h1 className="mt-1 font-serif text-4xl">{selected.name}</h1></div><span className="rounded-full bg-[#e8eddf] px-4 py-2 text-sm text-[#245543]">{selected.drawStatus || "Planning"}</span></div><div className="mt-7 grid gap-8 md:grid-cols-[1fr_280px]"><section><h2 className="border-b border-[#d9cfbb] pb-3 font-serif text-2xl">The details</h2><div className="grid gap-5 py-5 sm:grid-cols-3"><Info icon={<CalendarDays/>} label="Exchange date" value={selected.exchangeDate?new Date(selected.exchangeDate).toLocaleDateString():"Not set"}/><Info icon={<Users/>} label="Participants" value={String(selected.participantCount??selected.participants?.length??"—")}/><Info icon={<Gift/>} label="Gift budget" value={selected.minBudget!=null?`$${selected.minBudget} – $${selected.maxBudget}`:"Not set"}/></div><h2 className="mt-5 border-b border-[#d9cfbb] pb-3 font-serif text-2xl">Participants</h2><div className="divide-y divide-[#e7dfd0]">{(selected.participants||[]).map((p,i)=><div key={i} className="py-3">{p.name||p.email||"Participant"}</div>)}{!selected.participants?.length&&<p className="py-4 text-sm text-[#738075]">Participant details are not available in the API response.</p>}</div></section><aside className="h-fit rounded-3xl bg-[#e9eddf] p-5"><h3 className="font-serif text-xl">Make it yours</h3><p className="mt-1 text-sm text-[#667366]">A little detail makes the gifting more thoughtful.</p><div className="mt-5 grid gap-2"><Action label="My wishlist" onClick={()=>goTo("wishlist")}/><Action label="My restrictions" onClick={()=>goTo("restrictions")}/><Action label="Group settings" onClick={()=>goTo("settings")}/><Action label="Reveal my recipient" onClick={async()=>{const value=await runAction(()=>groupsApi.assignment(token,selected.id),"Your assignment is ready.");if(value){setAssignment(value);goTo("assignment")}}}/><button className="rounded-xl border border-[#c9d1c2] px-4 py-3 text-left text-sm font-medium text-[#a34343] hover:bg-white" onClick={async()=>{if(confirm("Leave this exchange?"))await runAction(()=>groupsApi.leave(token,selected.id),"You left the group.")}}>Leave group</button>{(selected.invitationCode)&&<p className="mt-2 rounded-xl border border-[#d7c9a8] bg-[#fffaf0] p-3 text-sm">Invite code <strong className="block text-lg tracking-widest">{selected.invitationCode}</strong></p>}</div></aside></div><div className="mt-10 border-t border-[#d9cfbb] pt-5"><p className="text-sm text-[#718072]">Draw management</p><button disabled={busy} className="mt-2 rounded-full bg-[#a34343] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#873838]" onClick={()=>{if(confirm("Start the draw now? Participants may not be able to change their details afterwards."))void runAction(()=>groupsApi.draw(token,selected.id),"Draw request completed.")}}>Start Secret Santa draw</button> <button className="ml-2 rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm text-[#a34343]" onClick={()=>{if(confirm("Request to drop out of this exchange?"))void runAction(()=>groupsApi.dropout(token,selected.id),"Dropout request completed.")}}>Drop out</button></div></div>}
+    {(mode === "wishlist" || mode === "restrictions" || mode === "settings") && selected && <div className="mx-auto max-w-xl px-5 py-12"><button className="text-sm text-[#56705f]" onClick={()=>goTo("detail")}>← {selected.name}</button><h1 className="mt-5 font-serif text-4xl">{mode === "wishlist"?"My wishlist":mode === "settings"?"Group settings":"My restrictions"}</h1><p className="mt-2 text-[#68766b]">{mode === "restrictions"?"Tell the organiser about pairing restrictions. Only submit information you are comfortable sharing.":"Your information is private to your account and exchange."}</p><form className="mt-7 rounded-3xl border border-[#e4dac6] bg-[#fffdf7] p-6" onSubmit={async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);let operation:Promise<unknown>;if(mode==="wishlist")operation=groupsApi.wishlist(token,selected.id,{items:String(fd.get("items")).split("\n").filter(Boolean),interests:String(fd.get("interests")).split(",").map(x=>x.trim()).filter(Boolean),dislikes:String(fd.get("dislikes")).split(",").map(x=>x.trim()).filter(Boolean)});else if(mode==="settings")operation=groupsApi.settings(token,selected.id,{name:fd.get("name"),minBudget:Number(fd.get("minBudget")),maxBudget:Number(fd.get("maxBudget")),exchangeDate:fd.get("exchangeDate")});else operation=groupsApi.restrictions(token,selected.id,{restrictions:String(fd.get("restrictions")).split("\n").filter(Boolean)});await runAction(()=>operation,"Changes saved.")}}>
+      {mode==="wishlist"?<><label className="field-label">Gift ideas <span className="font-normal text-[#778276]">(one per line)</span><textarea name="items" rows={4} className="field-input" placeholder="A book by my favourite author\nA cosy wool scarf"/></label><label className="field-label">Interests <span className="font-normal text-[#778276]">(comma separated)</span><input name="interests" className="field-input" placeholder="Gardening, coffee, hiking"/></label><label className="field-label">Things I dislike<input name="dislikes" className="field-input" placeholder="Scented candles"/></label></>:mode==="settings"?<><label className="field-label">Group name<input required name="name" defaultValue={selected.name} className="field-input"/></label><div className="grid grid-cols-2 gap-3"><label className="field-label">Minimum budget<input type="number" name="minBudget" defaultValue={selected.minBudget} className="field-input"/></label><label className="field-label">Maximum budget<input type="number" name="maxBudget" defaultValue={selected.maxBudget} className="field-input"/></label></div><label className="field-label">Exchange date<input type="date" name="exchangeDate" defaultValue={selected.exchangeDate?.slice(0,10)} className="field-input"/></label></>:<label className="field-label">Restrictions <span className="font-normal text-[#778276]">(one person per line)</span><textarea name="restrictions" rows={5} className="field-input" placeholder="People you should not be matched with"/></label>}<button disabled={busy} className="solid-button mt-4 w-full justify-center">{busy?"Saving…":"Save changes"}</button></form></div>}
+    {mode === "assignment" && <div className="mx-auto max-w-xl px-5 py-16 text-center"><button onClick={()=>goTo("detail")} className="float-left text-sm text-[#56705f]">← Back to group</button><div className="mx-auto mt-14 flex h-40 w-40 items-center justify-center rounded-full bg-[#e9eddf] text-[#a34343]"><Gift size={72}/></div><p className="mt-8 text-xs font-bold uppercase tracking-[.2em] text-[#a34343]">Just for your eyes</p><h1 className="mt-2 font-serif text-4xl">Your Secret Santa recipient</h1><p className="mt-5 rounded-3xl border border-[#e4dac6] bg-[#fffdf7] p-8 text-xl">{assignmentText(assignment)}</p><p className="mt-4 text-sm text-[#708073]">Keep it under wraps — this is your secret.</p></div>}
+    {user && <PrivacyGuidance demo={demo}/>}
+    {mode === "restrictions" && selected && <div className="mx-auto max-w-xl px-5"><RestrictionPicker group={selected} token={token} demo={demo} selected={restrictionDraft} setSelected={setRestrictionDraft} onMessage={setMessage} onExpired={() => reportError(new AuthExpiredError())}/></div>}
+    {user && <footer className="mt-16 border-t border-[#e5ddcc] py-7 text-center text-xs text-[#758075]">Made for a little more joy this Christmas <span className="text-[#a34343]">✳</span></footer>}
+  </main>;
+}
+function errorText(e: unknown) { return e instanceof Error ? e.message : "Something went wrong. Please try again."; }
+function assignmentText(value: unknown): string { if (!value || typeof value !== "object") return "Assignment response received, but the recipient field is not documented by the backend yet."; const obj=value as Record<string,unknown>; return String(obj.recipientName ?? obj.recipient ?? obj.assignedTo ?? "Assignment received; recipient field unavailable."); }
+function Info({icon,label,value}:{icon:React.ReactNode;label:string;value:string}){return <div><span className="flex items-center gap-2 text-xs uppercase tracking-wider text-[#778276]">{icon}{label}</span><p className="mt-2 font-medium">{value}</p></div>}
+function Action({label,onClick}:{label:string;onClick:()=>void}){return <button onClick={onClick} className="rounded-xl bg-[#fffdf7] px-4 py-3 text-left text-sm font-medium hover:bg-white">{label} <ArrowRight className="float-right" size={16}/></button>}
+function ProfileScreen({username,email,demo,onBack,onLogout}:{username:string;email:string;demo:boolean;onBack:()=>void;onLogout:()=>void}){return <div className="fixed inset-0 z-30 overflow-y-auto bg-[#f7f3e8] px-5 py-12"><div className="mx-auto max-w-xl"><button onClick={onBack} className="text-sm text-[#56705f]">← Back to dashboard</button><p className="mt-8 text-xs font-bold uppercase tracking-[.16em] text-[#a34343]">Your account</p><h1 className="mt-2 font-serif text-4xl">Profile</h1><section className="mt-7 rounded-3xl border border-[#e4dac6] bg-[#fffdf7] p-6"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#e8eddf] font-serif text-2xl text-[#245543]">{username.charAt(0).toUpperCase()}</div><dl className="mt-6 space-y-5"><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Username</dt><dd className="mt-1 font-medium">{username}</dd></div><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Email</dt><dd className="mt-1 font-medium">{email || "Not available"}</dd></div><div><dt className="text-xs uppercase tracking-wider text-[#778276]">Sign-in provider</dt><dd className="mt-1 font-medium">{demo ? "Demo preview" : "Amazon Cognito"}</dd></div></dl><p className="mt-6 rounded-xl bg-[#f2efe5] p-3 text-sm leading-5 text-[#68766b]">Your session is managed by Cognito. Profile editing is not available until the backend defines a profile update endpoint.</p><button onClick={onLogout} className="mt-6 rounded-full border border-[#d8c5bd] px-5 py-2.5 font-semibold text-[#a34343] hover:bg-[#f8ece8]">Sign out</button></section></div></div>}
+
+export default function Home() { return <SecretSantaApplication />; }

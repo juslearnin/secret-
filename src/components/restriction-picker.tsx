@@ -1,13 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { Check, LockKeyhole, Users } from "lucide-react";
 import type { Group } from "@/lib/api";
-import { groupsApi } from "@/lib/api";
+import { AuthExpiredError, groupsApi } from "@/lib/api";
 
-export function RestrictionPicker({ group, token, demo, onMessage }: { group: Group; token: string; demo: boolean; onMessage: (message: string) => void }) {
+export function RestrictionPicker({ group, token, demo, selected, setSelected, onMessage, onExpired }: { group: Group; token: string; demo: boolean; selected: string[]; setSelected: (value: string[] | ((current: string[]) => string[])) => void; onMessage: (message: string) => void; onExpired: () => void }) {
   const people = [...new Set((group.participants ?? []).map(person => person.name).filter((name): name is string => Boolean(name)))];
-  const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   async function save() {
@@ -17,7 +15,8 @@ export function RestrictionPicker({ group, token, demo, onMessage }: { group: Gr
       await groupsApi.restrictions(token, group.id, { restrictions: selected });
       onMessage("Your pairing preferences were submitted.");
     } catch (error) {
-      onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.");
+      if (error instanceof AuthExpiredError) onExpired();
+      else onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.");
     } finally { setSaving(false); }
   }
 

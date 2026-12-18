@@ -33,7 +33,7 @@ export function SuccessCelebration({ kind, recipient }: { kind: "confetti" | "dr
   if (!kind) return null;
   return <div className={`success-stage success-${kind}`} role="status" aria-live="polite">
     {kind === "confetti" && <><span className="celebration-label">A little holiday progress! ✦</span>{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</>}
-    {kind === "draw" && <div className="draw-ornaments" aria-label="The draw completed successfully"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><b /><b /><b /><small>Draw complete</small></div>}
+    {kind === "draw" && <div className="draw-ornaments" aria-label="The draw request was accepted"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><b /><b /><b /><small>Draw request sent</small></div>}
     {kind === "reveal" && <div className="name-particles" aria-label="Your private assignment was retrieved successfully">{(recipient || "Your recipient").split("").map((letter, i) => <span key={`${letter}-${i}`} style={{ "--i": i } as React.CSSProperties}>{letter === " " ? " " : letter}</span>)}</div>}
   </div>;
 }
