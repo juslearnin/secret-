@@ -220,13 +220,19 @@ export const groupsApi = {
     const result = await api<{ message?: string; group: Record<string, unknown> }>("/groups", token, "POST", data);
     return { message: result.message, group: mapGroup(result.group) };
   },
-  join: (token: string, groupId: string, inviteCode: string) =>
-    api<{ message?: string; groupId?: string; userId?: string; status?: string }>(
-      `/groups/${encodeURIComponent(groupId)}/join`,
+  joinByCode: async (token: string, inviteCode: string) => {
+    const match = await api<{ groupId?: string }>(
+      `/groups/lookup?inviteCode=${encodeURIComponent(inviteCode)}`,
+      token
+    );
+    if (!match.groupId) throw new Error("No group was found for that invitation code.");
+    return api<{ message?: string; groupId?: string; userId?: string; status?: string }>(
+      `/groups/${encodeURIComponent(match.groupId)}/join`,
       token,
       "POST",
       { inviteCode }
-    ),
+    );
+  },
   leave: (token: string, id: string) =>
     api<{ message?: string; groupId?: string; status?: string }>(
       `/groups/${encodeURIComponent(id)}/leave`,
