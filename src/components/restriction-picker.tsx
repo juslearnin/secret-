@@ -150,14 +150,3 @@ export function RestrictionPicker({
     </section>
   );
 }
-
-export function PrivacyGuidance({ demo }: { demo: boolean }) {
-  return (
-    <aside className="mx-auto mt-8 max-w-6xl px-5">
-      <div className="rounded-2xl border border-[#d9cfbb] bg-[#fffdf7] px-5 py-4 text-sm leading-6 text-[#59685d]">
-        <strong className="text-[#245543]">Privacy & fairness.</strong> Wishlists and pairing preferences are private to the signed-in participant. Each recipient is fetched through their own assignment view; this screen never requests the full draw. A late dropout or impossible set of restrictions must be resolved by the organizer/backend before the draw can continue—this interface does not calculate or reveal replacement assignments.
-        {demo && <span className="ml-1 font-semibold text-[#a34343]"> Demo mode never saves or reveals real data.</span>}
-      </div>
-    </aside>
-  );
-}
