@@ -10,7 +10,10 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
-from backend.errors import Conflict, Forbidden, NotFound
+if __package__.startswith("backend."):
+    from backend.errors import Conflict, Forbidden, NotFound
+else:
+    from errors import Conflict, Forbidden, NotFound
 
 _serializer = TypeSerializer()
 _deserializer = TypeDeserializer()

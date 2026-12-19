@@ -3,8 +3,12 @@ from datetime import date, datetime, timezone
 import secrets
 import string
 from uuid import uuid4
-from backend.errors import AppError, Conflict, Forbidden, NotFound
-from backend.services.matching import generate_assignments, NoValidMatching, InvalidMatchingInput
+if __package__.startswith("backend."):
+    from backend.errors import AppError, Conflict, Forbidden, NotFound
+    from backend.services.matching import generate_assignments, NoValidMatching, InvalidMatchingInput
+else:
+    from errors import AppError, Conflict, Forbidden, NotFound
+    from services.matching import generate_assignments, NoValidMatching, InvalidMatchingInput
 
 _INVITE_ALPHABET = string.ascii_uppercase + string.digits
 

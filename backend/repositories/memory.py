@@ -1,7 +1,10 @@
 """In-memory repository for local development and unit tests."""
 from copy import deepcopy
 from threading import RLock
-from backend.errors import Conflict, Forbidden, NotFound
+if __package__.startswith("backend."):
+    from backend.errors import Conflict, Forbidden, NotFound
+else:
+    from errors import Conflict, Forbidden, NotFound
 
 
 class MemoryRepository:

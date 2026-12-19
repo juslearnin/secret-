@@ -5,9 +5,14 @@ import logging
 import os
 import re
 from urllib.parse import unquote
-from backend.auth.cognito import verify_access_token
-from backend.errors import AppError, Unauthorized
-from backend.services.application import SecretSantaService
+if __package__.startswith("backend."):
+    from backend.auth.cognito import verify_access_token
+    from backend.errors import AppError, Unauthorized
+    from backend.services.application import SecretSantaService
+else:
+    from auth.cognito import verify_access_token
+    from errors import AppError, Unauthorized
+    from services.application import SecretSantaService
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -18,7 +23,10 @@ _service = None
 def service():
     global _service
     if _service is None:
-        from backend.repositories.dynamodb import DynamoRepository
+        if __package__.startswith("backend."):
+            from backend.repositories.dynamodb import DynamoRepository
+        else:
+            from repositories.dynamodb import DynamoRepository
         _service = SecretSantaService(DynamoRepository())
     return _service
 
