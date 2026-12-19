@@ -1,10 +1,9 @@
 {
   "$schema": "https://amplify.aws/json-schema/amplify.jsonc",
-  "frontend": {
-    "build": {
-      "baseDirectory": ".",
-      "buildCommand": "npm run build",
-      "startCommand": "npm run start"
-    }
+  "name": "secret-santa-sorted",
+  "deploy": {
+    "install": "corepack enable && pnpm install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
   }
 }
