@@ -4,11 +4,11 @@
 
 - Public landing page and authenticated app at `/app`.
 - `/app` waits for Amplify session restoration before rendering authenticated content, redirects unauthenticated visitors to `/`, and returns restored authenticated users from `/` to `/app`. This is a client-side route gate because the current Amplify session lives in browser storage; backend authorization remains mandatory.
-- Cognito sign-up, email verification, sign-in, sign-out, identity/email display, and access-token retrieval via `fetchAuthSession` (Amplify refreshes expiring sessions).
-- Dedicated Profile view. It displays available Cognito username/email and sign-out. Profile editing is intentionally not offered: existing contract documents only `POST /auth/profile`, not a profile-update operation or editable fields.
+- Cognito sign-up with a required username, email verification, sign-in, sign-out, password reset, username/email display, and access-token retrieval via `fetchAuthSession` (Amplify refreshes expiring sessions).
+- Dedicated Profile view limited to username, email, and sign-out. Profile editing is intentionally not offered: existing contract documents only `POST /auth/profile`, not a profile-update operation or editable fields.
 - Central client has methods for all 12 requested route families and handles JSON/empty responses, network errors, unauthorized and forbidden responses. 401/expired-session errors clear the local app session and return the user to sign-in.
 - Group creation/join/details/settings, wishlist/restriction submission, draw, private assignment, leave, dropout, loading and error feedback. Wishlist drafts and restriction selections remain in component memory while navigating within a group; these are drafts, not confirmed persisted values.
-- Invitation code copy interaction, budget validation on creation, action locking for shared action handlers, success feedback only after successful HTTP responses, and explicit read-only demo isolation.
+- Invitation-code-only joining through the authenticated `/groups/lookup?inviteCode=...` endpoint and the existing join route. Group IDs are not displayed in organizer views. Budget validation, action locking, success feedback after successful HTTP responses, and explicit read-only demo isolation are present.
 - Code quality: removed unused `api` import from the application component, fixed missing `useState` import in `restriction-picker.tsx`, added `overflow-x-hidden` to the main container to prevent horizontal scroll, added `.env.example` documenting required public configuration variables without AWS secrets.
 - Reduced-motion-aware animation styles and responsive Tailwind layouts are present. `overflow-x-hidden` on the main container prevents horizontal scroll. No browser/device-based responsive QA has been completed.
 
@@ -16,7 +16,7 @@
 
 Please provide the API contract/OpenAPI and deployed backend behavior, with example requests/responses and error codes for all 12 routes. In particular:
 
-- Confirm whether `POST /groups/{id}/join` expects the invitation code in `{id}` or a group ID plus invitation code in a request body. The current client passes the code in `{id}` only as a documented assumption.
+- The frontend resolves an invitation code through `GET /groups/lookup?inviteCode=...`, then calls `POST /groups/{id}/join` with the invitation code. Confirm this deployed lookup route is present and authorized in the target API.
 - Confirm create/settings payload field names, number/date formats, and success responses.
 - Provide a privacy-safe retrieval contract for the signed-in user's saved wishlist and restrictions. The specified API list has only `PUT /groups/{id}/wishlist` and `PUT /groups/{id}/restrictions`; no GET is defined. The frontend intentionally does not infer fields from a group response or retrieve other participants' private data.
 - Confirm restriction payload/participant identifiers, group detail schema, organizer authorization, draw status/errors (including impossible and repeated draws), assignment response/not-yet-drawn response, and leave/dropout frozen-state behavior.
