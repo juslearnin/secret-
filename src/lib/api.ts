@@ -242,7 +242,7 @@ export const groupsApi = {
       data
     ),
   wishlist: (token: string, id: string, data: Wishlist) =>
-    api<{ message?: string; wishlist?: string[] }>(
+    api<{ message?: string; wishlist?: string[]; interests?: string[]; dislikes?: string[] }>(
       `/groups/${encodeURIComponent(id)}/wishlist`,
       token,
       "PUT",

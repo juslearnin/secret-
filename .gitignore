@@ -40,3 +40,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .dyad/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Local deployment artifacts
+build/
+lambda-diagnostic.zip

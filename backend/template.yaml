@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Secret Santa Sorted - Backend API (Lambda + HTTP API Gateway)
+
+Parameters:
+  CognitoUserPoolId:
+    Type: String
+    Description: Existing Cognito User Pool ID
+    Default: ap-southeast-2_nHiZdzJWf
+  CognitoAppClientId:
+    Type: String
+    Description: Existing Cognito App Client ID (no secret)
+    Default: 2cb2ejjrdq5duicsh5vaneesm8
+  UsersTable:
+    Type: String
+    Description: Existing DynamoDB Users table name
+    Default: Users
+  GroupsTable:
+    Type: String
+    Description: Existing DynamoDB Groups table name
+    Default: Groups
+  GroupMembersTable:
+    Type: String
+    Description: Existing DynamoDB GroupMembers table name
+    Default: GroupMembers
+  AssignmentsTable:
+    Type: String
+    Description: Existing DynamoDB Assignments table name
+    Default: Assignments
+  CorsOrigin:
+    Type: String
+    Description: Allowed CORS origin(s), comma-separated (e.g. https://main.xxx.amplifyapp.com,http://127.0.0.1:3000)
+
+Resources:
+  SecretSantaLambda:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: secret-santa-api
+      Runtime: python3.12
+      Handler: backend.api.handler.lambda_handler
+      CodeUri: build/
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          # AWS_REGION is reserved by Lambda and injected automatically.
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_APP_CLIENT_ID: !Ref CognitoAppClientId
+          USERS_TABLE: !Ref UsersTable
+          GROUPS_TABLE: !Ref GroupsTable
+          GROUP_MEMBERS_TABLE: !Ref GroupMembersTable
+          ASSIGNMENTS_TABLE: !Ref AssignmentsTable
+          CORS_ORIGIN: !Ref CorsOrigin
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:ConditionCheckItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+                # Needed only for GET /groups/lookup compatibility helper.
+                - dynamodb:Scan
+              Resource:
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${UsersTable}
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${GroupsTable}
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${GroupMembersTable}
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AssignmentsTable}
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${GroupMembersTable}/index/UserGroupsIndex
+      Events:
+        CreateProfile:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /auth/profile, Method: POST }
+        CreateGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups, Method: POST }
+        ListGroups:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups, Method: GET }
+        LookupGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/lookup, Method: GET }
+        GetGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}, Method: GET }
+        JoinGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/join, Method: POST }
+        LeaveGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/leave, Method: POST }
+        UpdateSettings:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/settings, Method: PUT }
+        UpdateWishlist:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/wishlist, Method: PUT }
+        UpdateRestrictions:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/restrictions, Method: PUT }
+        StartDraw:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/draw, Method: POST }
+        GetAssignment:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/assignment, Method: GET }
+        ParticipantDropout:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/dropout, Method: POST }
+
+  SecretSantaApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Name: secret-santa-api
+      Description: Secret Santa Sorted HTTP API (v1)
+      StageName: v1
+      CorsConfiguration:
+        AllowOrigins: !Split [',', !Ref CorsOrigin]
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - OPTIONS
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        AllowCredentials: false
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              Audience:
+                - !Ref CognitoAppClientId
+              Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}
+
+Outputs:
+  ApiGatewayUrl:
+    Description: API Gateway base URL (includes /v1 stage)
+    Value: !Sub https://${SecretSantaApi}.execute-api.${AWS::Region}.amazonaws.com/v1
+  LambdaFunctionName:
+    Description: Lambda function name
+    Value: !Ref SecretSantaLambda
