@@ -1,5 +1,6 @@
 {
   "$schema": "https://amplify.aws/json-schema/amplify.jsonc",
+  "name": "secret-santa-sorted",
   "frontend": {
     "build": {
       "baseDirectory": ".",
