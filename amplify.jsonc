@@ -1,0 +1,10 @@
+{
+  "$schema": "https://amplify.aws/json-schema/amplify.jsonc",
+  "frontend": {
+    "build": {
+      "baseDirectory": ".",
+      "buildCommand": "npm run build",
+      "startCommand": "npm run start"
+    }
+  }
+}

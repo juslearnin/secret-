@@ -1,44 +1,50 @@
-# Integration handoff — pending dependencies
+# Integration handoff
 
-## Completed in the frontend
+## Completed frontend work
 
-- Internal authenticated-view guard: protected app modes route back to sign-in if there is no signed-in user; session restore uses Amplify and API requests obtain a fresh Cognito access token.
-- Dedicated account/profile screen with Cognito username, email, provider, and sign-out. Editing is intentionally absent until the backend offers a profile-update contract.
-- The API client supports the requested 12 route families, including `GET /groups/{id}` for group details, and normalizes network/401/403/empty-response behavior.
+- Public landing page and authenticated app at `/app`.
+- `/app` waits for Amplify session restoration before rendering authenticated content, redirects unauthenticated visitors to `/`, and returns restored authenticated users from `/` to `/app`. This is a client-side route gate because the current Amplify session lives in browser storage; backend authorization remains mandatory.
+- Cognito sign-up, email verification, sign-in, sign-out, identity/email display, and access-token retrieval via `fetchAuthSession` (Amplify refreshes expiring sessions).
+- Dedicated Profile view. It displays available Cognito username/email and sign-out. Profile editing is intentionally not offered: existing contract documents only `POST /auth/profile`, not a profile-update operation or editable fields.
+- Central client has methods for all 12 requested route families and handles JSON/empty responses, network errors, unauthorized and forbidden responses. 401/expired-session errors clear the local app session and return the user to sign-in.
+- Group creation/join/details/settings, wishlist/restriction submission, draw, private assignment, leave, dropout, loading and error feedback. Wishlist drafts and restriction selections remain in component memory while navigating within a group; these are drafts, not confirmed persisted values.
+- Invitation code copy interaction, budget validation on creation, action locking for shared action handlers, success feedback only after successful HTTP responses, and explicit read-only demo isolation.
+- Code quality: removed unused `api` import from the application component, fixed missing `useState` import in `restriction-picker.tsx`, added `overflow-x-hidden` to the main container to prevent horizontal scroll, added `.env.example` documenting required public configuration variables without AWS secrets.
+- Reduced-motion-aware animation styles and responsive Tailwind layouts are present. `overflow-x-hidden` on the main container prevents horizontal scroll. No browser/device-based responsive QA has been completed.
 
-This app currently uses one client-rendered page with screen state, not separate URL routes. The guard protects in-app navigation but is not a server-side route boundary; a real server route guard requires a server-readable session/cookie or a Cognito Hosted UI/callback design. Do not treat the client guard as backend authorization.
+## Person 1 — backend dependencies
 
-## Required from Person 1 (backend)
+Please provide the API contract/OpenAPI and deployed backend behavior, with example requests/responses and error codes for all 12 routes. In particular:
 
-Please provide the deployed API contract or OpenAPI document, including exact request/response examples for all 12 routes, error codes, authorization requirements, and whether mutations return JSON or empty responses. It is unsafe to infer backend payloads from the frontend brief alone.
+- Confirm whether `POST /groups/{id}/join` expects the invitation code in `{id}` or a group ID plus invitation code in a request body. The current client passes the code in `{id}` only as a documented assumption.
+- Confirm create/settings payload field names, number/date formats, and success responses.
+- Provide a privacy-safe retrieval contract for the signed-in user's saved wishlist and restrictions. The specified API list has only `PUT /groups/{id}/wishlist` and `PUT /groups/{id}/restrictions`; no GET is defined. The frontend intentionally does not infer fields from a group response or retrieve other participants' private data.
+- Confirm restriction payload/participant identifiers, group detail schema, organizer authorization, draw status/errors (including impossible and repeated draws), assignment response/not-yet-drawn response, and leave/dropout frozen-state behavior.
+- Confirm profile fields accepted by `POST /auth/profile`. No profile edit endpoint is listed.
 
-Contract points needing confirmation:
+Matching correctness, draw permissions, dropout repair, and assignment privacy must be guaranteed by the backend. The frontend never makes assignments or requests the complete mapping.
 
-- Whether `POST /groups/{id}/join` uses the invitation code as `{id}` or accepts a group ID plus invitation code in the body. The current UI passes the code as the path segment as an explicit assumption.
-- Create/settings field names and date/budget formats.
-- Wishlist/restriction payload schemas, and **a supported way to GET the current user's saved wishlist and restrictions**. The supplied endpoint list includes PUT but no GET. The app must not request a full group payload and risk exposing other participants' private data.
-- Group detail participant fields and organizer identity.
-- Draw response/status/error schema, including impossible matching and repeat-draw behavior.
-- Assignment response schema and not-yet-drawn response.
-- Leave/dropout frozen-draw behavior and success response.
-- Profile schema required by `POST /auth/profile`.
+## Person 3 — infrastructure dependencies
 
-The UI never calculates assignments, fabricates API success, or fetches a complete draw map. The backend must own matching validity, authorization, dropout repair, and assignment privacy.
+Provide Cognito region, User Pool ID, public App Client ID, API Gateway base URL, expected authorizer token type/scopes, CORS origins, Amplify Hosting environment configuration, and deployed app origin. Keep AWS credentials/client secrets out of browser configuration. `.env.example` lists the public variables.
 
-## Required from Person 3 (infrastructure)
+A truly server-enforced route boundary also needs a server-readable session design (for example, Cognito Hosted UI with secure cookies). Current Amplify browser-storage sessions support the `/app` client route gate, not Next.js middleware authorization. Regardless, Lambda/API authorization is the security boundary.
 
-- Cognito region, User Pool ID, and public App Client ID.
-- Deployed API Gateway base URL, allowed frontend origin/CORS configuration, and authorizer expectations (access token vs ID token, required scopes).
-- Amplify Hosting environment variable configuration and deployed frontend URL.
+## Work the frontend owner must finish after dependencies arrive
 
-Populate `.env.example` in local/hosting settings. Do not supply AWS secrets or Cognito client secrets to the browser.
+- Align every request/response type and payload with Person 1's published contract, then test all 12 routes.
+- Implement saved wishlist/restriction hydration only after the privacy-safe read contract is supplied.
+- Verify live Cognito sign-up/verification/login/refresh/logout and API calls, organizer/member permissions, CORS, expiry, persistence, draw errors, assignment privacy, and dropout cases.
+- Run lint, TypeScript check, and production build; fix resulting issues.
+- Browser-check mobile/tablet/desktop flows and deployed Amplify behavior.
+- Confirm `feature/frontend` and inspect the working tree/teammate changes before integration. Git branch/worktree status was not available through the tools used for this task; no commit or push was made.
 
-## Verification still pending
+## Verification record for this task
 
-No AWS resources or endpoint URL are configured, and no backend contract is present. Live Cognito/API testing, persistence, authorization, CORS, draw algorithm, and Amplify deployment are unverified. Production build and responsive device QA were not executable with the available tools. Git branch/worktree status was not available through this coding session; confirm the working branch is `feature/frontend` and check for teammate changes before merging.
+**Passed:** source-level inspection of the app routes, central API client, environment example, and handoff; implementation changes described above were applied. This is not a build/test pass.
 
-## Current API client
+**Not performed:** lint, TypeScript compiler, production build, browser/runtime tests, mobile/tablet/desktop visual tests, Cognito/API Gateway integration tests, AWS persistence/security QA, Amplify deployment, and Git status/branch inspection. No AWS identifiers, deployed endpoint, backend contract, terminal/test runner, browser automation, or Git inspection tool were available in this session.
 
-`src/lib/api.ts` obtains an Amplify Cognito access token per request (allowing Amplify session refresh), parses JSON/empty responses, reports network/401/403 errors, and never accesses DynamoDB. Methods exist for all requested route families, but exact contract alignment remains pending.
+## Demo mode
 
-The read-only demo is isolated from real API requests and has no persistence or generated assignments.
+The landing page's demo is explicitly labeled and read-only. Its sample group is created only by the demo action, remains in memory, and is never sent to the API. It does not contain generated assignments.

@@ -33,7 +33,7 @@ export function SuccessCelebration({ kind, recipient }: { kind: "confetti" | "dr
   if (!kind) return null;
   return <div className={`success-stage success-${kind}`} role="status" aria-live="polite">
     {kind === "confetti" && <><span className="celebration-label">A little holiday progress! ✦</span>{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</>}
-    {kind === "draw" && <div className="draw-ornaments" aria-label="The draw completed successfully"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><b /><b /><b /><small>Draw complete</small></div>}
+    {kind === "draw" && <div className="draw-ornaments" aria-label="The draw request was accepted"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><b /><b /><b /><small>Draw request sent</small></div>}
     {kind === "reveal" && <div className="name-particles" aria-label="Your private assignment was retrieved successfully">{(recipient || "Your recipient").split("").map((letter, i) => <span key={`${letter}-${i}`} style={{ "--i": i } as React.CSSProperties}>{letter === " " ? " " : letter}</span>)}</div>}
   </div>;
 }
@@ -61,14 +61,35 @@ export function WrappedGift({ children }: { children: React.ReactNode }) {
   </button>;
 }
 
-export function StorybookReveal({ recipient, onBack }: { recipient: string; onBack: () => void }) {
+export function StorybookReveal({
+  recipient,
+  wishlist = [],
+  interests = [],
+  dislikes = [],
+  onBack,
+}: {
+  recipient: string;
+  wishlist?: string[];
+  interests?: string[];
+  dislikes?: string[];
+  onBack: () => void;
+}) {
   const [opened, setOpened] = useState(false);
   return <div className={`storybook ${opened ? "storybook-open" : ""}`}>
     <button onClick={onBack} className="mb-6 text-sm text-[#56705f]">← Back to group</button>
     <div className="storybook-page">
       <p className="text-xs font-bold uppercase tracking-[.2em] text-[#a34343]">A secret, just for you</p>
       <h1 className="mt-2 font-serif text-3xl">Your Secret Santa recipient</h1>
-      {opened ? <div className="recipient-name">{recipient}</div> : <div className="storybook-open-button"><WrappedGift>Gift</WrappedGift><button type="button" className="font-semibold text-[#245543]" onClick={() => setOpened(true)}>Open your gift</button></div>}
+      {opened ? <>
+        <div className="recipient-name">{recipient}</div>
+        {(wishlist.length > 0 || interests.length > 0 || dislikes.length > 0) && (
+          <div className="mt-6 space-y-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-5 text-left text-sm text-[#394d42]">
+            {wishlist.length > 0 && <div><p className="text-xs font-bold uppercase tracking-wider text-[#778276]">Gift ideas</p><ul className="mt-1 list-disc pl-5">{wishlist.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+            {interests.length > 0 && <div><p className="text-xs font-bold uppercase tracking-wider text-[#778276]">Interests</p><p className="mt-1">{interests.join(", ")}</p></div>}
+            {dislikes.length > 0 && <div><p className="text-xs font-bold uppercase tracking-wider text-[#778276]">Things they dislike</p><p className="mt-1">{dislikes.join(", ")}</p></div>}
+          </div>
+        )}
+      </> : <div className="storybook-open-button"><WrappedGift>Gift</WrappedGift><button type="button" className="font-semibold text-[#245543]" onClick={() => setOpened(true)}>Open your gift</button></div>}
       <p className="mt-4 text-sm text-[#708073]">Only you can see this assignment.</p>
     </div>
   </div>;
