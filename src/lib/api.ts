@@ -116,9 +116,6 @@ function extractError(payload: unknown, fallbackCode: string, fallbackMessage: s
 }
 
 async function request(path: string, token: string, method = "GET", body?: unknown): Promise<unknown> {
-  if (token === "DEMO") {
-    throw new Error("Demo preview is read-only. Sign in with a configured Cognito account to make changes.");
-  }
   const url = buildApiUrl(path);
   const jwt = await currentAccessToken();
   let response: Response;

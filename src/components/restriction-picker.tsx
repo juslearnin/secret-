@@ -9,7 +9,6 @@ export function RestrictionPicker({
   group,
   currentUserId,
   token,
-  demo,
   selected,
   setSelected,
   onMessage,
@@ -19,7 +18,6 @@ export function RestrictionPicker({
   group: Group;
   currentUserId?: string;
   token: string;
-  demo: boolean;
   selected: string[];
   setSelected: (value: string[] | ((current: string[]) => string[])) => void;
   onMessage: (message: string) => void;
@@ -34,10 +32,6 @@ export function RestrictionPicker({
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    if (demo) {
-      onMessage("Demo preview is read-only; pairing preferences are not saved.");
-      return;
-    }
     if (locked) {
       onMessage("Restrictions are locked after the draw has started.");
       return;
@@ -56,7 +50,7 @@ export function RestrictionPicker({
   }
 
   return (
-    <section className="restriction-picker mx-auto mt-5 max-w-xl overflow-hidden rounded-3xl border border-[#e2d7c2] bg-[#fffdf7] shadow-[0_12px_32px_-26px_#304d3c]">
+    <section className="restriction-picker w-full overflow-hidden rounded-3xl border border-[#e2d7c2] bg-[#fffdf7] shadow-[0_12px_32px_-26px_#304d3c]">
       <div className="flex items-start justify-between gap-4 border-b border-[#eee6d7] px-5 py-5 sm:px-6">
         <div>
           <div className="flex items-center gap-2 text-[#a34343]">
@@ -65,7 +59,7 @@ export function RestrictionPicker({
           </div>
           <h2 className="mt-2 font-serif text-2xl text-[#213c31]">Who should you avoid?</h2>
           <p className="mt-1 max-w-sm text-sm leading-5 text-[#68766b]">
-            Select anyone you must not be matched with. Restrictions apply in both directions.
+            Select anyone you shouldn't be giving a gift to. This only affects who you draw; they can still draw you.
           </p>
         </div>
         <span className="rounded-full bg-[#f6eee5] px-3 py-1 text-xs font-semibold text-[#9b4a43]">

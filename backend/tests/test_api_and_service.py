@@ -14,6 +14,7 @@ if ROOT not in sys.path:
 from backend.api import handler
 from backend.errors import AppError, Conflict, Forbidden, NotFound
 from backend.repositories.memory import MemoryRepository
+from backend.services.matching import generate_assignments
 from backend.services.application import SecretSantaService
 from backend.services.matching import validate_assignment
 
@@ -199,7 +200,7 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(st, 409)
         self.assertEqual(err['error']['code'], 'RESTRICTIONS_LOCKED')
 
-        # Each participant reveals only their own recipient, respecting symmetric restriction (u2 <-> u3)
+        # Each participant reveals only their own recipient, respecting u2's restriction (u2 may not give to u3)
         mapping = {}
         for i in range(1, 5):
             st, rev, _ = self._call('GET', f'/groups/{gid}/assignment', token=f'tok-u{i}')
@@ -274,6 +275,31 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(len(successes), 1)
         self.assertEqual(len(conflicts), 4)
         self.assertEqual(self.repo.get_group(gid)['drawVersion'], 1)
+
+
+class DirectionalRestrictionTests(unittest.TestCase):
+    def test_restriction_blocks_only_the_listing_giver(self):
+        people = ['a', 'b']
+        # a may not give to b, so the only valid pairing would be a->b/b->a: impossible for a.
+        with self.assertRaises(Exception):
+            generate_assignments(people, {'a': ['b']})
+        # Three people: a blocks b. b->a must remain allowed.
+        self.assertFalse(validate_assignment(['a', 'b', 'c'], {'a': 'b', 'b': 'c', 'c': 'a'}, {'a': ['b']}))
+        self.assertTrue(validate_assignment(['a', 'b', 'c'], {'a': 'c', 'b': 'a', 'c': 'b'}, {'a': ['b']}))
+
+    def test_mutual_blocks_still_respected_and_draw_succeeds(self):
+        people = ['a', 'b', 'c', 'd']
+        restrictions = {'a': ['b'], 'b': ['a']}
+        for seed in range(50):
+            mapping = generate_assignments(people, restrictions, seed=seed)
+            self.assertNotEqual(mapping['a'], 'b')
+            self.assertNotEqual(mapping['b'], 'a')
+
+    def test_one_way_block_allows_reverse_pairing(self):
+        # Only valid draw is the cycle a->c->b->a ... with a blocking b, b->a is the required edge.
+        for seed in range(50):
+            mapping = generate_assignments(['a', 'b', 'c'], {'a': ['b'], 'c': ['a']}, seed=seed)
+            self.assertEqual(mapping, {'a': 'c', 'c': 'b', 'b': 'a'})
 
 
 if __name__ == '__main__':
