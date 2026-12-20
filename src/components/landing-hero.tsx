@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { LightsGarland } from "@/components/workshop-art";
 
 type LandingHeroProps = {
   onStart: () => void;
@@ -62,6 +63,14 @@ function SantaIllustration({ className }: { className: string }) {
   );
 }
 
+const SNOW = Array.from({ length: 16 }, (_, i) => ({
+  left: (i * 53) % 100,
+  size: 3 + (i % 4) * 1.5,
+  dur: 11 + (i % 5) * 2.5,
+  delay: -(i * 1.7),
+  dx: (i % 2 ? 1 : -1) * (20 + (i % 3) * 14),
+}));
+
 export function LandingHero({ onStart, onJoin, onLogin }: LandingHeroProps) {
   return (
     <section aria-labelledby="hero-title" className="hero-stage relative isolate z-10 bg-[#087a49] p-2.5 sm:p-5">
@@ -73,9 +82,13 @@ export function LandingHero({ onStart, onJoin, onLogin }: LandingHeroProps) {
             <svg viewBox="0 0 24 24" width="22" height="22" className="intro-spark" style={{ animationDelay: ".25s" }}><path fill="#fffaf0" d="M12 0c.9 6.3 3.2 9.4 12 12-8.8 2.6-11.1 5.7-12 12-.9-6.3-3.2-9.4-12-12C8.8 9.4 11.1 6.3 12 0z" /></svg>
           </div>
         </div>
+        <LightsGarland className="pointer-events-none absolute inset-x-0 top-0 z-[6] h-9 w-full" count={30} />
         {/* soft cloud-shaped layers behind the stage */}
         <div aria-hidden className="absolute -bottom-24 left-1/2 h-72 w-[112%] -translate-x-1/2 rounded-[50%] bg-[#007a49]" />
         <div aria-hidden className="absolute -bottom-40 left-1/2 h-72 w-[96%] -translate-x-1/2 rounded-[50%] bg-[#00703f]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
+          {SNOW.map((f, i) => <span key={i} className="snow-dot" style={{ left: `${f.left}%`, "--s": `${f.size}px`, "--dur": `${f.dur}s`, "--del": `${f.delay}s`, "--dx": `${f.dx}px` } as React.CSSProperties} />)}
+        </div>
         <div aria-hidden style={display} className="pointer-events-none absolute inset-x-0 top-[34%] select-none text-center text-[clamp(110px,24vw,300px)] font-bold leading-none tracking-tight text-[#0a9a5d]/70">HO HO HO</div>
 
         <Star className="left-[14%] top-[24%]" size={46} />
@@ -91,8 +104,8 @@ export function LandingHero({ onStart, onJoin, onLogin }: LandingHeroProps) {
         <header className="hero-fade relative z-20 flex items-center justify-between px-6 pt-6 sm:px-12 sm:pt-8" style={{ "--d": ".85s" } as React.CSSProperties}>
           <span className="text-[22px] font-bold leading-none text-[#fffaf0] sm:text-[26px]" style={display}>Secret Santa<span className="text-[#f4a95f]">,</span> <i className="font-semibold not-italic text-[#f7c7a0]">Sorted</i></span>
           <nav className="flex items-center gap-2.5" aria-label="Account">
-            <button onClick={onJoin} style={mono} className="rounded-full border border-[#fffaf0]/80 px-5 py-1.5 text-sm text-[#fffaf0] hover:bg-[#fffaf0]/10">Join</button>
-            <button onClick={onLogin} style={mono} className="rounded-full bg-[#fffaf0] px-5 py-1.5 text-sm text-[#0a6a40] hover:bg-white">LogIn</button>
+            <button onClick={onJoin} style={mono} className="rounded-full border-2 border-[#fffaf0]/80 px-7 py-2.5 text-base text-[#fffaf0] hover:bg-[#fffaf0]/10 sm:px-9 sm:py-3 sm:text-lg">Join</button>
+            <button onClick={onLogin} style={mono} className="rounded-full border-2 border-[#fffaf0] bg-[#fffaf0] px-7 py-2.5 text-base text-[#0a6a40] hover:bg-white sm:px-9 sm:py-3 sm:text-lg">Login</button>
           </nav>
         </header>
 
@@ -112,7 +125,7 @@ export function LandingHero({ onStart, onJoin, onLogin }: LandingHeroProps) {
         </div>
 
         <div className="hero-rise absolute inset-x-0 bottom-7 z-30 flex flex-col items-center gap-3 sm:bottom-9" style={{ "--d": "1.3s" } as React.CSSProperties}>
-          <button onClick={onStart} style={mono} className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-[#9b1c1f] px-12 py-4 text-base text-[#fffaf0] shadow-[0_14px_26px_-14px_#3b0709] transition-colors hover:bg-[#fffaf0] hover:text-[#9b1c1f]"><svg aria-hidden viewBox="0 0 24 24" width="22" height="22" className="absolute left-3 top-1/2 -translate-y-1/2 -translate-x-8 -rotate-12 opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100"><path fill="#c8282a" d="M7 3c2-1 5 0 6 2 2-1 4 0 4 2l-1 5c0 3-2 5-5 5-3 0-6-2-6-6V8c0-2 0-4 2-5z" /><rect x="6" y="15" width="10" height="4" rx="2" fill="#e8dcc0" /></svg>Start <ArrowRight size={16} /></button>
+          <button onClick={onStart} style={mono} className="cta-pulse group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-[#9b1c1f] px-12 py-4 text-base text-[#fffaf0] shadow-[0_14px_26px_-14px_#3b0709] transition-colors hover:bg-[#fffaf0] hover:text-[#9b1c1f]"><svg aria-hidden viewBox="0 0 24 24" width="22" height="22" className="absolute left-3 top-1/2 -translate-y-1/2 -translate-x-8 -rotate-12 opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100"><path fill="#c8282a" d="M7 3c2-1 5 0 6 2 2-1 4 0 4 2l-1 5c0 3-2 5-5 5-3 0-6-2-6-6V8c0-2 0-4 2-5z" /><rect x="6" y="15" width="10" height="4" rx="2" fill="#e8dcc0" /></svg>Start <ArrowRight size={16} /></button>
         </div>
       </div>
     </section>

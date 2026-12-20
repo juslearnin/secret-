@@ -6,8 +6,8 @@
 html { scroll-behavior: smooth; }
 body { background: var(--background); color: var(--foreground); }
 button, a, input, textarea { transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
-button:hover:not(:disabled) { box-shadow: 0 6px 18px -12px #245543; transform: translateY(-1px); }
-button:has(svg.lucide-gift):hover svg { animation: gift-bounce 520ms ease; }
+/* Only real action buttons lift on hover. A global button rule would override the transforms used to position icon buttons (e.g. the password eye) and lift the logo. */
+.solid-button:hover:not(:disabled), .outline-button:hover:not(:disabled) { box-shadow: 0 6px 18px -12px #245543; transform: translateY(-1px); }
 .navlink { position: relative; }
 .navlink::after { position: absolute; right: 12px; bottom: 4px; left: 12px; height: 1px; content: ""; background: #a34343; transform: scaleX(0); transform-origin: left; transition: transform 180ms ease; }
 .navlink:hover::after { transform: scaleX(1); }
@@ -88,3 +88,75 @@ main > section, main > div:not(.fixed):not(.shell) { animation: floatIn 260ms ea
 .elf-slider { animation: elf-slide 2.4s ease-in-out infinite; }
 .elf-ring { animation: elf-ring 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .elf-beam { animation: elf-beam 1.8s ease-in-out infinite; }
+
+/* ---- More motion ---- */
+@keyframes rise-in { from { opacity: 0; transform: translateY(22px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(.4) } 70% { transform: scale(1.12) } 100% { opacity: 1; transform: scale(1) } }
+@keyframes gift-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
+@keyframes snowfall { from { transform: translate3d(0,-12px,0) } to { transform: translate3d(var(--dx, 24px), 780px, 0) } }
+@keyframes cta-pulse { 0% { box-shadow: 0 0 0 0 rgba(224,72,72,.55) } 70%,100% { box-shadow: 0 0 0 18px rgba(224,72,72,0) } }
+@keyframes faq-open { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+/* "backwards" keeps entrance animations from freezing a transform that would block hover transforms later */
+.rise-in { animation: rise-in .6s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: var(--d, 0ms); }
+.pop-in { animation: pop-in .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: var(--d, 0ms); }
+.gift-bob { animation: gift-bob 3.6s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.snow-dot { position: absolute; top: 0; width: var(--s, 5px); height: var(--s, 5px); border-radius: 50%; background: #fffaf0; opacity: .5; animation: snowfall var(--dur, 14s) linear infinite; animation-delay: var(--del, 0s); }
+.cta-pulse { animation: cta-pulse 2.6s ease-out 2.2s infinite; }
+.reveal { opacity: 0; transform: translateY(30px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.reveal-in { opacity: 1; transform: none; }
+.faq[open] .faq-chev { transform: rotate(180deg); }
+.faq[open] .faq-body { animation: faq-open .3s ease; }
+.solid-button:active:not(:disabled), .outline-button:active:not(:disabled) { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .snow-dot { display: none !important; } .reveal { opacity: 1; transform: none; } }
+
+/* ---- Toasts + workshop video ---- */
+@keyframes toast-in { from { opacity: 0; transform: translateY(-16px) scale(.96) } to { opacity: 1; transform: none } }
+@keyframes toast-bar { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+.toast-in { animation: toast-in .35s cubic-bezier(.2,.8,.2,1) backwards; }
+.toast-bar { animation: toast-bar linear forwards; }
+.workshop-video { filter: saturate(1.05); }
+@media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } .toast-bar { animation: none; transform: scaleX(0); } }
+
+/* ---- Workshop-inspired art ---- */
+@keyframes bulb-glow { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+@keyframes star-tw { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+@keyframes window-glow { 0%,100% { opacity: 1 } 50% { opacity: .78 } }
+@keyframes flake-fall { from { transform: translateY(0) } to { transform: translateY(210px) translateX(14px) } }
+@keyframes belt-move { from { transform: translateX(0) } to { transform: translateX(39.6px) } }
+@keyframes belt-box { from { transform: translateX(-60px) } to { transform: translateX(400px) } }
+@keyframes belt-hop { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+@keyframes arm-wrap { 0%,100% { transform: translateY(0) } 50% { transform: translateY(26px) } }
+.bulb { animation: bulb-glow 2.2s ease-in-out infinite; }
+.star-tw { animation: star-tw 3s ease-in-out infinite; }
+.window-glow { animation: window-glow 3.4s ease-in-out infinite; }
+.flake { animation: flake-fall 7s linear infinite; }
+.belt-move { animation: belt-move 1.2s linear infinite; }
+.belt-box { animation: belt-box 7.8s linear infinite; }
+.belt-hop { animation: belt-hop .6s ease-in-out infinite; }
+.arm-wrap { animation: arm-wrap 1.8s ease-in-out infinite; }
+.candy-static { background: repeating-linear-gradient(45deg, #d92b2b 0 10px, #fffaf0 10px 20px); }
+.candy-belt { background: repeating-linear-gradient(45deg, #d92b2b 0 10px, #fffaf0 10px 20px); background-size: 28.28px 28.28px; animation: candy-slide 1s linear infinite; }
+@keyframes candy-slide { to { background-position: 28.28px 0 } }
+@media (prefers-reduced-motion: reduce) { .bulb,.star-tw,.window-glow,.flake,.belt-move,.belt-box,.belt-hop,.arm-wrap,.candy-belt { animation: none !important; } .belt-box { transform: translateX(150px); } }
+
+/* ---- Motion lifted from the workshop video ---- */
+@keyframes ken-burns { from { transform: scale(1) translateX(0) } to { transform: scale(1.12) translateX(-10px) } }
+@keyframes smoke { 0% { transform: translate(0,0) scale(.5); opacity: .55 } 100% { transform: translate(10px,-34px) scale(1.7); opacity: 0 } }
+@keyframes gift-drop { 0% { opacity: 0; transform: translateY(-90px) rotate(-8deg) } 55% { opacity: 1; transform: translateY(6px) } 72% { transform: translateY(-9px) } 100% { opacity: 1; transform: none } }
+@keyframes iris-in { from { clip-path: circle(0% at 50% 50%) } to { clip-path: circle(150% at 50% 50%) } }
+@keyframes led-scroll { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes flicker { 0%,100% { opacity: .75 } 20% { opacity: 1 } 35% { opacity: .6 } 55% { opacity: .95 } 75% { opacity: .7 } }
+@keyframes glitter { 0%,100% { opacity: 0; transform: scale(.2) } 20% { opacity: 1; transform: scale(1.15) } 45% { opacity: 0; transform: scale(.4) } }
+@keyframes glitter-dot { 0% { opacity: 0; transform: scale(0) } 40% { opacity: 1; transform: scale(1.4) } 100% { opacity: 0; transform: scale(.4) translateY(-6px) } }
+@keyframes snowfall-short { from { transform: translate3d(0,-10px,0) } to { transform: translate3d(14px, 360px, 0) } }
+.ken-burns { transform-origin: 62% 70%; animation: ken-burns 16s ease-in-out infinite alternate; }
+.smoke { transform-box: fill-box; transform-origin: center; animation: smoke 3.9s ease-out infinite; }
+.gift-drop { animation: gift-drop .9s cubic-bezier(.3,.7,.3,1) backwards; animation-delay: var(--gd, .1s); }
+.gift-drop-svg { transform-box: fill-box; transform-origin: center; animation: gift-drop .9s cubic-bezier(.3,.7,.3,1) backwards; }
+.iris-in { animation: iris-in .8s cubic-bezier(.65,0,.25,1) backwards; }
+.led-scroll { animation: led-scroll 18s linear infinite; }
+.fire-glow { animation: flicker 3.2s ease-in-out infinite; }
+.glitter { transform-box: fill-box; transform-origin: center; animation: glitter 1.8s ease-in-out infinite; }
+.glitter-dot { animation: glitter-dot 1.1s ease-out 2 backwards; }
+.snow-dot.short { animation-name: snowfall-short; }
+@media (prefers-reduced-motion: reduce) { .ken-burns,.smoke,.gift-drop,.gift-drop-svg,.iris-in,.led-scroll,.fire-glow,.glitter,.glitter-dot { animation: none !important; } .glitter,.smoke { opacity: 0; } }

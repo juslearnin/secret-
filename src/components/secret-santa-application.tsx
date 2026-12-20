@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Amplify } from "aws-amplify";
 import { signIn, signOut, signUp, confirmSignUp, resetPassword, confirmResetPassword, fetchAuthSession, getCurrentUser, fetchUserAttributes } from "aws-amplify/auth";
@@ -12,7 +12,11 @@ import { ProfileScreen } from "@/components/profile-screen";
 import { LandingHero } from "@/components/landing-hero";
 import { DrawLoadingScreen } from "@/components/draw-loading";
 import { GiftBox, GiftStack, LandingCta } from "@/components/gift-art";
+import { CountUp, Reveal, useScrolled } from "@/components/motion";
+import { FaqSection } from "@/components/landing-sections";
 import { ActionTile, Avatar, GroupCard, InviteCodeCard, PageBanner, StatTile, StatusChip, TipCard, countdownText, daysUntil, formatDate } from "@/components/page-chrome";
+import { Toast, type ToastData, type ToastTone } from "@/components/toast";
+import { NightScene, LightsGarland } from "@/components/workshop-art";
 import { passwordSummary, unmetPasswordRules } from "@/lib/password";
 import { LandingChristmasAtmosphere, LoadingSnowflake, StorybookReveal, SuccessCelebration } from "@/components/christmas-animations";
 
@@ -27,6 +31,7 @@ type Mode = "home" | "dashboard" | "create" | "join" | "detail" | "wishlist" | "
 
 const PENDING_NAME_KEY = "sss_pending_profile_name";
 const PENDING_PROFILE_KEY = "sss_pending_profile";
+const FLASH_KEY = "sss_flash_toast";
 
 function isPasswordPolicyError(error: unknown) {
   if (!(error instanceof Error)) return false;
@@ -57,7 +62,12 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   const groupRequestId = useRef(0);
   const activeGroupId = useRef<string | null>(null);
   const authSessionId = useRef(0);
-  const [message, setMessage] = useState("");
+  const [toast, setToast] = useState<(Omit<ToastData, "action"> & { retry?: boolean }) | null>(null);
+  const toastSeq = useRef(0);
+  const dismissToast = useCallback(() => setToast(null), []);
+  function notify(text: string, tone: ToastTone = "info", retry = false) {
+    setToast({ id: ++toastSeq.current, text, tone, retry });
+  }
   const [authMode, setAuthMode] = useState<"login" | "signup" | "verify" | "forgot" | "reset" | null>(null);
   const [authEmail, setAuthEmail] = useState("");
   const [authError, setAuthError] = useState("");
@@ -90,6 +100,13 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   }
 
   useEffect(() => { if (!restoreStarted.current) { restoreStarted.current = true; void restore(); } }, []);
+  // A toast raised just before a route change (e.g. signing out of /app) is carried across the navigation.
+  useEffect(() => {
+    const raw = window.sessionStorage.getItem(FLASH_KEY);
+    if (!raw) return;
+    window.sessionStorage.removeItem(FLASH_KEY);
+    try { const flash = JSON.parse(raw) as { text: string; tone: ToastTone }; notify(flash.text, flash.tone); } catch { /* ignore */ }
+  }, []);
   useEffect(() => {
     if (sessionReady && protectedRoute && !user) router.replace("/");
     if (sessionReady && !user && mode !== "home") { setMode("home"); openAuth("login"); }
@@ -142,14 +159,14 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       }
       await loadGroups(jwt);
       if (pendingProfile && window.sessionStorage.getItem(PENDING_PROFILE_KEY)) {
-        setMessage("Your account is signed in, but profile setup is still pending.");
+        notify("Your account is signed in, but profile setup is still pending.", "info", true);
       }
     } catch { /* no active Cognito session */ }
     finally { setSessionReady(true); }
   }
 
   async function loadGroups(jwt = token) {
-    setBusy(true); setMessage("");
+    setBusy(true);
     try { const result = await groupsApi.list(jwt); setGroups(result.groups || []); }
     catch (e) { reportError(e); }
     finally { setBusy(false); }
@@ -275,6 +292,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         setUserId(current.userId);
         setProfileName(resolvedName);
         setProfileEmail(resolvedEmail);
+        notify(`Welcome back, ${resolvedName}!`, "success");
         try {
           await createProfile(jwt, { name: resolvedName, email: resolvedEmail });
           if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_NAME_KEY);
@@ -283,7 +301,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         } catch {
           setProfileRetry({ userId: current.userId, name: resolvedName });
           if (typeof window !== "undefined") window.sessionStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify({ userId: current.userId, name: resolvedName }));
-          setMessage("You are signed in, but account setup is incomplete. Retry profile setup to finish.");
+          notify("You are signed in, but account setup is incomplete.", "error", true);
         }
         setMode("dashboard");
         router.replace("/app");
@@ -312,7 +330,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       if (current.userId !== profileRetry.userId) {
         if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_PROFILE_KEY);
         setProfileRetry(null);
-        setMessage("The pending profile belonged to a different account and was discarded.");
+        notify("The pending profile belonged to a different account and was discarded.", "info");
         return;
       }
       const attributes = await fetchUserAttributes().catch(() => ({ email: "" }));
@@ -320,9 +338,9 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_NAME_KEY);
       if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_PROFILE_KEY);
       setProfileRetry(null);
-      setMessage("Your account profile is ready.");
+      notify("Your account profile is ready.", "success");
     } catch (error) {
-      setMessage(`Your account is signed in, but profile setup could not finish. ${errorText(error)}`);
+      notify(`Profile setup could not finish. ${errorText(error)}`, "error", true);
     } finally { setBusy(false); }
   }
 
@@ -331,12 +349,12 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       const minVal = Number(form.get("minBudget"));
       const maxVal = Number(form.get("maxBudget"));
       if (!Number.isInteger(minVal) || !Number.isInteger(maxVal) || minVal < 0 || maxVal < minVal) {
-        setMessage("Budgets must be whole numbers and maximum must be at least the minimum.");
+        notify("Budgets must be whole numbers and maximum must be at least the minimum.", "error");
         return;
       }
     }
     if (actionLock.current) return;
-    setBusy(true); setMessage("");
+    setBusy(true);
     try {
       if (mode === "create") {
         const result = await groupsApi.create(token, {
@@ -346,14 +364,15 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
           exchangeDate: String(form.get("exchangeDate") || ""),
         });
         const group = result.group;
-        setMessage(`Group created${group.inviteCode ? ` · Invite code: ${group.inviteCode}` : ""}`);
-        setMode("dashboard");
+        notify(`“${group.name || "Your group"}” is ready${group.inviteCode ? ` · invite code ${group.inviteCode}` : ""}.`, "success");
         await loadGroups();
+        // Land on the new group so the invite code is right there to share.
+        if (!(await openGroup(group))) setMode("dashboard");
       } else {
         const code = String(form.get("code") || "").trim().toUpperCase();
-        if (!code) { setMessage("Enter the invitation code."); return; }
+        if (!code) { notify("Enter the invitation code.", "error"); return; }
         await groupsApi.joinByCode(token, code);
-        setMessage("You joined the group.");
+        notify("You joined the group.", "success");
         setMode("dashboard");
         await loadGroups();
       }
@@ -361,7 +380,12 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   }
 
   async function logout() {
-    try { await signOut(); }
+    try {
+      await signOut();
+      const text = "You're signed out. See you soon!";
+      if (protectedRoute) window.sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text, tone: "info" }));
+      notify(text, "info");
+    }
     catch (error) { reportError(error); }
     finally { clearLocalSession(); }
   }
@@ -378,7 +402,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
     setGroups([]); setSelected(null); setAssignment(null); setMode("home");
   }
   function reportError(error: unknown) {
-    setMessage(errorText(error));
+    notify(errorText(error), "error");
     if (error instanceof AuthExpiredError) {
       void signOut().catch(() => undefined).finally(() => {
         clearLocalSession();
@@ -390,19 +414,20 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   async function openGroup(group: Group) {
     activeGroupId.current = group.id;
     const requestId = ++groupRequestId.current;
-    setBusy(true); setMessage("");
+    setBusy(true);
     try {
       const details = await groupsApi.get(token, group.id);
       if (requestId !== groupRequestId.current || activeGroupId.current !== group.id) return;
       setSelected(details);
       hydrateFromGroup(details);
       setMode("detail");
-    } catch (error) { if (requestId === groupRequestId.current && activeGroupId.current === group.id) reportError(error); }
+      return true;
+    } catch (error) { if (requestId === groupRequestId.current && activeGroupId.current === group.id) reportError(error); return false; }
     finally { if (requestId === groupRequestId.current) setBusy(false); }
   }
-  async function runAction<T>(action: () => Promise<T>, success: string | ((result: T) => string), opts?: { refreshGroup?: boolean; refreshList?: boolean; goDashboard?: boolean }) {
+  async function runAction<T>(action: () => Promise<T>, success: string | ((result: T) => string), opts?: { refreshGroup?: boolean; refreshList?: boolean; goDashboard?: boolean; onSuccess?: () => void }) {
     if (actionLock.current) return;
-    actionLock.current = true; setBusy(true); setMessage("");
+    actionLock.current = true; setBusy(true);
     try {
       const result = await action();
       if (opts?.goDashboard) { setSelected(null); setMode("dashboard"); await loadGroups(); }
@@ -411,17 +436,19 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         if (opts?.refreshGroup && selected) await refreshSelected(selected.id);
       }
       const successText = typeof success === "function" ? success(result) : success;
-      setMessage(successText);
+      notify(successText, "success");
+      opts?.onSuccess?.();
       setEffect(successText.startsWith("Draw generated") ? "draw" : "confetti");
       window.setTimeout(() => setEffect(null), successText.startsWith("Draw generated") ? 2600 : 1700);
       return result;
     } catch (e) { reportError(e); } finally { actionLock.current = false; setBusy(false); }
   }
   const goTo = (next: Mode) => {
-    if (next !== "home" && !user) { setMode("home"); openAuth("login"); setMessage("Sign in to access your account and exchanges."); return; }
-    setMessage(""); setMode(next);
+    if (next !== "home" && !user) { setMode("home"); openAuth("login"); notify("Sign in to access your account and exchanges.", "info"); return; }
+    setMode(next);
   };
 
+  const scrolled = useScrolled();
   const framed = !(mode === "home" && !user);
   const upcoming = groups
     .filter(g => { const d = daysUntil(g.exchangeDate); return d !== null && d >= 0; })
@@ -446,7 +473,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       if (minimum instanceof HTMLInputElement && maximum instanceof HTMLInputElement && (minimum.value === "" || maximum.value === "" || Number(maximum.value) < Number(minimum.value))) {
         event.preventDefault();
         event.stopPropagation();
-        setMessage("Enter both budgets and make sure the maximum is at least the minimum.");
+        notify("Enter both budgets and make sure the maximum is at least the minimum.", "error");
         return;
       }
       for (const key of ["items", "interests", "dislikes"] as const) {
@@ -475,7 +502,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
     {drawing && <DrawLoadingScreen/>}
     {busy && !drawing && <div className="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-full bg-[#245543] px-4 py-2 text-sm text-white"><LoadingSnowflake/> Working on it…</div>}
     <div className={framed ? "shell mx-auto min-h-[calc(100vh-1.25rem)] max-w-[1360px] overflow-clip rounded-[28px] bg-[#f7f3e8] sm:min-h-[calc(100vh-2.5rem)] sm:rounded-[48px]" : "shell"}>
-    {!(mode === "home" && !user) && <header className="sticky top-0 z-20 border-b border-[#e7ddca] bg-[#fbf8f0]/95 backdrop-blur">
+    {!(mode === "home" && !user) && <header className={`sticky top-0 z-20 border-b border-[#e7ddca] bg-[#fbf8f0]/95 backdrop-blur transition-shadow duration-300 ${scrolled ? "shadow-[0_14px_30px_-22px_#173d30]" : ""}`}>
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><button onClick={() => goTo(user ? "dashboard" : "home")} className="flex items-center gap-2 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#245543] text-[#fffaf0]"><Gift size={20}/></span><span className="whitespace-nowrap font-serif text-lg font-bold tracking-tight sm:text-xl">Secret Santa, <i className="text-[#a34343]">Sorted</i></span></button>
         <nav className="flex items-center gap-1.5 text-sm">{user ? <>
           <button className={`navlink hidden sm:block ${mode === "dashboard" ? "bg-[#e9eddf] text-[#173d30]" : ""}`} onClick={() => goTo("dashboard")}>My groups</button>
@@ -485,19 +512,19 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         </> : <><button className="navlink" onClick={() => openAuth("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => openAuth("signup")}>Get started</button></>}</nav>
       </div>
     </header>}
-    {message && !authMode && <div role="status" className="mx-auto mt-4 max-w-6xl px-5"><div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[#dbc9a9] bg-[#fffdf7] px-4 py-3 text-sm shadow-sm"><span className="min-w-0 flex-1">{message}{profileRetry && <> <button disabled={busy} className="ml-2 font-semibold text-[#245543] underline disabled:opacity-50" onClick={() => void retryProfileCreation()}>{busy ? "Retrying…" : "Retry profile setup"}</button></>}</span><button aria-label="Dismiss message" className="rounded-full p-1 text-[#a34343] hover:bg-[#f8ece8]" onClick={() => setMessage("")}><X size={16}/></button></div></div>}
-    {mode === "profile" && user && <ProfileScreen username={profileName || user} email={profileEmail} userId={userId} token={token} groups={groups} profilePending={Boolean(profileRetry)} onBack={() => goTo("dashboard")} onLogout={logout} onNameSaved={name => { setProfileName(name); setUser(name); }} onOpenGroups={() => goTo("dashboard")}/>}
+    <Toast toast={toast ? { ...toast, action: toast.retry && profileRetry ? { label: "Retry profile setup", busyLabel: "Retrying…", onClick: () => void retryProfileCreation() } : undefined } : null} busy={busy} onClose={dismissToast}/>
+    {mode === "profile" && user && <ProfileScreen username={profileName || user} email={profileEmail} userId={userId} token={token} groups={groups} profilePending={Boolean(profileRetry)} onBack={() => goTo("dashboard")} onLogout={logout} onNameSaved={name => { setProfileName(name); setUser(name); }} onOpenGroups={() => goTo("dashboard")} onNotify={notify} onRetryProfile={profileRetry ? () => void retryProfileCreation() : undefined}/>}
 
     {mode === "home" && <>
       <LandingHero onStart={() => openAuth("signup")} onJoin={() => openAuth("signup")} onLogin={() => openAuth("login")}/>
       <section className="relative z-10 bg-[#f7f3e8]">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 py-14 md:grid-cols-[1.1fr_.9fr]">
-          <div>
+          <Reveal><div>
             <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#a34343]"><Leaf size={15}/> A little less organising, a lot more giving</p>
             <h2 className="max-w-xl font-serif text-4xl leading-tight tracking-tight sm:text-5xl">Make Christmas <span className="text-[#a34343]">feel like Christmas.</span></h2>
             <p className="mt-5 max-w-lg text-lg leading-8 text-[#5c6b60]">Run a gift exchange for friends in different cities. Set a budget, let people share a wishlist privately, and tell each person who they drew.</p>
-          </div>
-          <GiftStack className="order-first md:order-none"/>
+          </div></Reveal>
+          <Reveal delay={160}><GiftStack className="order-first md:order-none"/></Reveal>
         </div>
       </section>
       <section className="border-y border-[#e6ddca] bg-[#fffdf7]">
@@ -507,20 +534,23 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
             { n: "01", gift: <GiftBox body="#b32428" lid="#9b1c1f" ribbon="#f4c25a" className="h-14 w-14"/>, t: "Gather your people", d: "Create a group and invite everyone with a simple code." },
             { n: "02", gift: <GiftBox body="#2f7660" lid="#245543" ribbon="#f4c25a" stripe="#265f4d" className="h-14 w-14"/>, t: "Set the little details", d: "Choose the date, budget, and any pairs that should not be matched." },
             { n: "03", gift: <GiftBox body="#fbbb1f" lid="#e6a312" ribbon="#b32428" className="h-14 w-14"/>, t: "Let the magic happen", d: "Draw names privately and reveal your recipient when ready." },
-          ].map(x => <div key={x.n} className="rounded-2xl border border-[#ece3d0] bg-[#fbf8f0] p-5 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-22px_#485d48]"><div className="flex items-center justify-between">{x.gift}<span className="font-serif text-2xl text-[#b99551]">{x.n}</span></div><h3 className="mt-4 font-serif text-xl">{x.t}</h3><p className="mt-2 leading-6 text-[#657167]">{x.d}</p></div>)}</div>
+          ].map((x, idx) => <Reveal key={x.n} delay={idx * 130}><div className="h-full rounded-2xl border border-[#ece3d0] bg-[#fbf8f0] p-5 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-22px_#485d48]"><div className="flex items-center justify-between">{x.gift}<span className="font-serif text-2xl text-[#b99551]">{x.n}</span></div><h3 className="mt-4 font-serif text-xl">{x.t}</h3><p className="mt-2 leading-6 text-[#657167]">{x.d}</p></div></Reveal>)}</div>
         </div>
       </section>
+      <FaqSection/>
       <LandingCta onStart={() => openAuth("signup")}/>
     </>}
 
     {authMode && <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-[#17251f]/50 p-4 backdrop-blur-sm sm:items-center" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)closeAuth()}}>
-      <form action={authSubmit} noValidate role="dialog" aria-modal="true" aria-labelledby="auth-title" className="my-4 w-full max-w-sm rounded-3xl border border-[#e6ddca] bg-[#fffdf7] p-6 shadow-2xl">
+      <form action={authSubmit} noValidate role="dialog" aria-modal="true" aria-labelledby="auth-title" className="my-4 w-full max-w-xl overflow-hidden rounded-[32px] border border-[#e6ddca] bg-[#fffdf7] shadow-2xl [&_.field-input]:py-3.5 [&_.field-input]:text-base [&_.field-label]:text-base [&_.solid-button]:py-3.5 [&_.solid-button]:text-base">
+        <div aria-hidden className="relative h-36 overflow-hidden bg-[#141f3f] sm:h-44"><NightScene className="absolute inset-0 h-full w-full"/><LightsGarland className="absolute inset-x-0 top-0 h-8 w-full" count={18}/><div className="absolute inset-0 bg-gradient-to-t from-[#fffdf7] via-transparent to-transparent"/></div>
+        <div className="p-7 pt-3 sm:p-10 sm:pt-4">
         <div className="flex items-start justify-between gap-4">
           <p className="text-xs font-bold uppercase tracking-[.18em] text-[#a34343]">{authMode === "signup" ? "A new tradition" : authMode === "verify" || authMode === "reset" ? "One last step" : authMode === "forgot" ? "Account recovery" : "Welcome back"}</p>
           <button type="button" aria-label="Close" disabled={busy} onClick={closeAuth} className="-mr-2 -mt-2 rounded-full p-2 text-[#6b7a6f] hover:bg-[#e9eddf] disabled:opacity-50"><X size={18}/></button>
         </div>
-        <h2 id="auth-title" className="mt-2 font-serif text-2xl font-semibold">{authMode === "signup" ? "Create your account" : authMode === "verify" ? "Verify your email" : authMode === "forgot" ? "Reset your password" : authMode === "reset" ? "Choose a new password" : "Sign in"}</h2>
-        <p className="mt-1.5 text-sm text-[#68766b]">{authMode === "signup" ? "Takes a minute. We'll email you a code to confirm." : authMode === "verify" ? `Enter the code we sent to ${authEmail || "your email"}.` : authMode === "forgot" ? "Enter your email and we'll send a reset code." : authMode === "reset" ? "Enter the code from your email and pick a new password." : "Pick up where you left off."}</p>
+        <h2 id="auth-title" className="mt-2 font-serif text-3xl font-semibold sm:text-4xl">{authMode === "signup" ? "Create your account" : authMode === "verify" ? "Verify your email" : authMode === "forgot" ? "Reset your password" : authMode === "reset" ? "Choose a new password" : "Sign in"}</h2>
+        <p className="mt-2 text-base text-[#68766b]">{authMode === "signup" ? "Takes a minute. We'll email you a code to confirm." : authMode === "verify" ? `Enter the code we sent to ${authEmail || "your email"}.` : authMode === "forgot" ? "Enter your email and we'll send a reset code." : authMode === "reset" ? "Enter the code from your email and pick a new password." : "Pick up where you left off."}</p>
         {authInfo && <p role="status" className="mt-4 rounded-xl border border-[#cfdcc9] bg-[#eef3e8] px-3 py-2 text-sm text-[#245543]">{authInfo}</p>}
         {authMode === "signup" && <label className="field-label">Username<input required name="name" value={authName} onChange={e=>setAuthName(e.target.value)} autoComplete="name" placeholder="Alex Rivera" aria-invalid={Boolean(authNameError)} className="field-input"/>{authNameError && <span role="alert" className="mt-1.5 block text-sm font-normal text-[#a34343]">{authNameError}</span>}</label>}
         <label className="field-label">Email<input required type="email" name="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" className="field-input"/></label>
@@ -529,12 +559,13 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         {authError && <p role="alert" className="mt-4 rounded-xl border border-[#e4c8be] bg-[#f8ece8] px-3 py-2 text-sm text-[#8a3a32]">{authError}</p>}
         <button disabled={busy} className="solid-button mt-6 w-full justify-center">{busy ? "Please wait…" : authMode === "signup" ? "Create account" : authMode === "verify" ? "Verify email" : authMode === "forgot" ? "Send reset code" : authMode === "reset" ? "Update password" : "Log in"}</button>
         <div className="mt-5 text-center text-sm text-[#627065]">{authMode === "login" ? <><button type="button" disabled={busy} className="mb-3 block w-full text-center text-sm font-semibold text-[#245543] disabled:opacity-50" onClick={()=>{setAuthPassword("");openAuth("forgot")}}>Forgot password?</button>New here? <button type="button" disabled={busy} className="font-semibold text-[#245543] disabled:opacity-50" onClick={()=>{setAuthPassword("");setAuthName("");openAuth("signup")}}>Create an account</button></> : authMode === "signup" ? <>Already a member? <button type="button" disabled={busy} className="font-semibold text-[#245543] disabled:opacity-50" onClick={()=>{setAuthPassword("");openAuth("login")}}>Log in</button></> : <>{authMode === "verify" ? "Already verified? " : "Remembered your password? "}<button type="button" disabled={busy} className="font-semibold text-[#245543] disabled:opacity-50" onClick={()=>openAuth("login")}>Back to log in</button></>}</div>
+        </div>
       </form>
     </div>}
 
     {mode === "dashboard" && <div className="mx-auto max-w-6xl space-y-8 px-5 py-8">
       <PageBanner eyebrow="Your little corner of Christmas" title={`Hello, ${profileName || user.split("@")[0]}`} subtitle={upcoming ? <>Next up: <strong className="font-semibold text-white">{upcoming.name}</strong> · {countdownText(upcoming.exchangeDate)}</> : "Create an exchange or join one with an invitation code."} actions={<><button className="solid-button" onClick={()=>goTo("create")}><Plus size={16}/> Create group</button><button className="inline-flex items-center gap-2 rounded-full border-2 border-[#fffaf0]/80 px-5 py-2.5 font-ui text-sm text-[#fffaf0] hover:bg-[#fffaf0]/10" onClick={()=>goTo("join")}><Users size={16}/> Join a group</button></>}/>
-      {groups.length > 0 && <div className="grid gap-4 sm:grid-cols-3"><StatTile tone={0} icon={<Gift size={22}/>} label="Exchanges" value={String(groups.length)}/><StatTile tone={1} icon={<Crown size={22}/>} label="Organising" value={String(organisingCount)}/><StatTile tone={2} icon={<CalendarDays size={22}/>} label="Next exchange" value={upcoming ? ((daysUntil(upcoming.exchangeDate) as number) === 0 ? "Today" : `${daysUntil(upcoming.exchangeDate)} days`) : "—"} hint={upcoming?.name}/></div>}
+      {groups.length > 0 && <div className="grid gap-4 sm:grid-cols-3"><StatTile tone={0} delay={0} icon={<Gift size={22}/>} label="Exchanges" value={<CountUp to={groups.length}/>}/><StatTile tone={1} delay={90} icon={<Crown size={22}/>} label="Organising" value={<CountUp to={organisingCount}/>}/><StatTile tone={2} delay={180} icon={<CalendarDays size={22}/>} label="Next exchange" value={upcoming ? ((daysUntil(upcoming.exchangeDate) as number) === 0 ? "Today" : <><CountUp to={daysUntil(upcoming.exchangeDate) as number}/> days</>) : "—"} hint={upcoming?.name}/></div>}
       <section>
         <div className="flex items-center justify-between"><h2 className="font-serif text-2xl font-semibold">Your exchanges</h2><button className="font-ui text-sm text-[#245543] underline underline-offset-4" onClick={()=>loadGroups()}>{busy?"Refreshing…":"Refresh"}</button></div>
         {busy && groups.length===0 ? <p className="py-12 text-center text-[#758075]">Gathering your groups…</p> : groups.length===0 ? <div className="mt-5 rounded-[32px] border border-dashed border-[#d2c7b1] bg-[#fffdf7] px-6 py-10 text-center"><GiftStack className="mx-auto max-w-[260px]"/><h3 className="mt-2 font-serif text-2xl font-semibold">A little room for holiday magic</h3><p className="mx-auto mt-2 max-w-sm text-[#68766b]">Create an exchange or join one with an invitation code.</p><div className="mt-6 flex flex-wrap justify-center gap-2"><button className="solid-button" onClick={()=>goTo("create")}><Plus size={16}/> Create group</button><button className="outline-button" onClick={()=>goTo("join")}><Users size={16}/> Join with a code</button></div></div> : <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{groups.map((g,i)=><GroupCard key={g.id} group={g} index={i} onOpen={()=>openGroup(g)}/>)}</div>}
@@ -554,27 +585,27 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatTile tone={0} icon={<CalendarDays size={22}/>} label="Exchange date" value={selected.exchangeDate?formatDate(selected.exchangeDate):"Not set"}/>
-            <StatTile tone={1} icon={<Users size={22}/>} label="Participants" value={String(selected.participantCount??selected.participants?.length?? "—")}/>
-            <StatTile tone={2} icon={<Gift size={22}/>} label="Gift budget" value={selected.budgetMin!=null?`$${selected.budgetMin}–$${selected.budgetMax}`:"Not set"}/>
+            <StatTile tone={0} delay={0} icon={<CalendarDays size={22}/>} label="Exchange date" value={selected.exchangeDate?formatDate(selected.exchangeDate):"Not set"}/>
+            <StatTile tone={1} delay={90} icon={<Users size={22}/>} label="Participants" value={String(selected.participantCount??selected.participants?.length?? "—")}/>
+            <StatTile tone={2} delay={180} icon={<Gift size={22}/>} label="Gift budget" value={selected.budgetMin!=null?`$${selected.budgetMin}–$${selected.budgetMax}`:"Not set"}/>
           </div>
           <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
             <h2 className="font-serif text-2xl font-semibold">Participants</h2>
-            <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">{(selected.participants||[]).map((p,i)=><div key={p.userId || i} className="flex min-w-0 items-center gap-3 rounded-2xl bg-[#f7f3e8] p-3"><Avatar name={p.name||p.email||"?"} index={i} size="lg"/><span className="min-w-0 flex-1 truncate font-medium">{p.name||p.email||"Participant"}{p.userId === userId && <span className="font-normal text-[#778276]"> (you)</span>}</span>{p.userId === selected.organizerId && <span className="inline-flex items-center gap-1 rounded-full bg-[#fdeeba] px-2.5 py-1 font-ui text-[11px] text-[#6b4a00]"><Crown size={12}/> Organiser</span>}</div>)}</div>
+            <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">{(selected.participants||[]).map((p,i)=><div key={p.userId || i} className="flex min-w-0 items-center gap-3 rounded-2xl bg-[#f7f3e8] p-3"><Avatar name={p.name||p.email||"?"} index={i} size="lg" delay={120 + i * 60}/><span className="min-w-0 flex-1 truncate font-medium">{p.name||p.email||"Participant"}{p.userId === userId && <span className="font-normal text-[#778276]"> (you)</span>}</span>{p.userId === selected.organizerId && <span className="inline-flex items-center gap-1 rounded-full bg-[#fdeeba] px-2.5 py-1 font-ui text-[11px] text-[#6b4a00]"><Crown size={12}/> Organiser</span>}</div>)}</div>
             {!selected.participants?.length&&<p className="py-4 text-sm text-[#738075]">Participant details are not available in the API response.</p>}
           </section>
           {selected.isOrganizer && <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
             <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="font-ui text-xs uppercase tracking-wider text-[#a34343]">Organiser controls</p><h2 className="mt-1 font-serif text-2xl font-semibold">Ready to draw names?</h2><p className="mt-1 max-w-md text-sm text-[#68766b]">Everyone gets their match privately. Wishlists and restrictions lock once you start.</p></div>
             <button disabled={busy || isDrawLocked} className="solid-button !py-2.5" onClick={()=>{if(confirm("Start the draw now? Participants will not be able to change wishlists or restrictions afterwards.")){setDrawing(true);const startedAt=Date.now();void runAction(()=>groupsApi.draw(token,selected.id),(res)=>`Draw generated successfully (v${res.drawVersion ?? 1}${res.participantCount ? `, ${res.participantCount} participants` : ""}).`,{refreshGroup:true,refreshList:true}).finally(()=>window.setTimeout(()=>setDrawing(false),Math.max(0,2000-(Date.now()-startedAt))))}}}>Start Secret Santa draw</button></div>
-            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Participant dropout<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen && confirm(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`))void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?`Participant removed. A new sealed draw (v${res.drawVersion ?? "?"}) was generated.`:res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true})}}>Handle dropout</button></div>}
+            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Remove a participant<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen && confirm(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`))void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?`Participant removed. A new sealed draw (v${res.drawVersion ?? "?"}) was generated.`:res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true})}}>Remove participant</button></div>}
           </section>}
         </div>
         <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start">
           <h2 className="font-serif text-xl font-semibold">Make it yours</h2>
-          <ActionTile tone={0} icon={<Gift size={20}/>} label="My wishlist" hint="Ideas, interests and dislikes" onClick={()=>goTo("wishlist")}/>
-          <ActionTile tone={1} icon={<Ban size={20}/>} label="My restrictions" hint="People you shouldn't draw" onClick={()=>goTo("restrictions")}/>
-          {selected.isOrganizer && <ActionTile tone={3} icon={<Settings size={20}/>} label="Group settings" hint="Budget, date and deadline" onClick={()=>goTo("settings")}/>}
-          <ActionTile tone={2} icon={<Sparkles size={20}/>} label="Reveal my recipient" hint="Only you will see it" onClick={async()=>{const value=await runAction(()=>groupsApi.assignment(token,selected.id),"Your assignment is ready.",{refreshGroup:true});if(value){setAssignment(value as Assignment);goTo("assignment")}}}/>
+          <ActionTile tone={0} delay={0} icon={<Gift size={20}/>} label="My wishlist" hint="Ideas, interests and dislikes" onClick={()=>goTo("wishlist")}/>
+          <ActionTile tone={1} delay={70} icon={<Ban size={20}/>} label="My restrictions" hint="People you shouldn't draw" onClick={()=>goTo("restrictions")}/>
+          {selected.isOrganizer && <ActionTile tone={3} delay={140} icon={<Settings size={20}/>} label="Group settings" hint="Budget, date and deadline" onClick={()=>goTo("settings")}/>}
+          <ActionTile tone={2} delay={210} icon={<Sparkles size={20}/>} label="Reveal my recipient" hint="Only you will see it" onClick={async()=>{const value=await runAction(()=>groupsApi.assignment(token,selected.id),"Your assignment is ready.",{refreshGroup:true});if(value){setAssignment(value as Assignment);goTo("assignment")}}}/>
           {selected.inviteCode && <InviteCodeCard code={selected.inviteCode}/>}
           {!selected.isOrganizer && <button className="w-full rounded-2xl border border-[#e4c8be] px-4 py-3 text-left font-ui text-sm text-[#a34343] hover:bg-[#f8ece8]" onClick={async()=>{if(confirm("Leave this exchange?"))await runAction(()=>groupsApi.leave(token,selected.id),"You left the group.",{goDashboard:true})}}>Leave group</button>}
         </aside>
@@ -585,7 +616,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       <PageBanner compact variant={mode === "wishlist" ? 2 : 1} back={{label:selected.name,onClick:()=>goTo("detail")}} eyebrow={selected.name} title={mode === "wishlist"?"My wishlist":"Group settings"} subtitle={mode === "wishlist"?"Your wishlist is private until the draw reveals it to your Secret Santa.":"Update exchange details before the draw begins."}/>
       {isDrawLocked && <p className="rounded-2xl border border-[#e4c8be] bg-[#f8ece8] px-4 py-3 text-sm text-[#8a3a32]">Changes are locked because the draw has already started.</p>}
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_300px]">
-      <form className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6 sm:p-8 [&>label:first-child]:!mt-0" onSubmit={async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);let operation:Promise<unknown>;if(mode==="wishlist"){operation=groupsApi.wishlist(token,selected.id,{wishlist:String(fd.get("items")).split("\n").map(x=>x.trim()).filter(Boolean),interests:String(fd.get("interests")).split(",").map(x=>x.trim()).filter(Boolean),dislikes:String(fd.get("dislikes")).split(",").map(x=>x.trim()).filter(Boolean)});}else{const deadlineRaw=String(fd.get("deadline")||"").trim();operation=groupsApi.settings(token,selected.id,{budgetMin:Number(fd.get("minBudget")),budgetMax:Number(fd.get("maxBudget")),exchangeDate:String(fd.get("exchangeDate")||""),...(deadlineRaw?{deadline:deadlineRaw}:{})});}await runAction(()=>operation,"Changes saved.",{refreshGroup:true,refreshList:mode==="settings"})}}>
+      <form className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6 sm:p-8 [&>label:first-child]:!mt-0" onSubmit={async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);let operation:Promise<unknown>;if(mode==="wishlist"){operation=groupsApi.wishlist(token,selected.id,{wishlist:String(fd.get("items")).split("\n").map(x=>x.trim()).filter(Boolean),interests:String(fd.get("interests")).split(",").map(x=>x.trim()).filter(Boolean),dislikes:String(fd.get("dislikes")).split(",").map(x=>x.trim()).filter(Boolean)});}else{const deadlineRaw=String(fd.get("deadline")||"").trim();operation=groupsApi.settings(token,selected.id,{budgetMin:Number(fd.get("minBudget")),budgetMax:Number(fd.get("maxBudget")),exchangeDate:String(fd.get("exchangeDate")||""),...(deadlineRaw?{deadline:deadlineRaw}:{})});}await runAction(()=>operation,"Changes saved.",{refreshGroup:true,refreshList:mode==="settings",onSuccess:()=>setMode("detail")})}}>
       {mode==="wishlist"?<><label className="field-label">Gift ideas <span className="font-normal text-[#778276]">(one per line)</span><textarea name="items" rows={4} value={wishlist.items} onChange={e=>setWishlist(current=>({...current,items:e.target.value}))} disabled={isDrawLocked} className="field-input" placeholder="A book by my favourite author&#10;A cosy wool scarf"/></label><label className="field-label">Interests <span className="font-normal text-[#778276]">(comma separated)</span><input name="interests" value={wishlist.interests} onChange={e=>setWishlist(current=>({...current,interests:e.target.value}))} disabled={isDrawLocked} className="field-input" placeholder="Gardening, coffee, hiking"/></label><label className="field-label">Things I dislike<input name="dislikes" value={wishlist.dislikes} onChange={e=>setWishlist(current=>({...current,dislikes:e.target.value}))} disabled={isDrawLocked} className="field-input" placeholder="Scented candles"/></label></>:<><label className="field-label">Group name<input required name="name" defaultValue={selected.name} className="field-input" readOnly/><p className="text-xs text-[#778276]">Group name cannot be changed after creation.</p></label><div className="grid grid-cols-2 gap-3"><label className="field-label">Minimum budget<input type="number" min="0" step="1" name="minBudget" disabled={isDrawLocked} defaultValue={selected.budgetMin} className="field-input"/></label><label className="field-label">Maximum budget<input type="number" min="0" step="1" name="maxBudget" disabled={isDrawLocked} defaultValue={selected.budgetMax} className="field-input"/></label></div><label className="field-label">Exchange date<input type="date" name="exchangeDate" disabled={isDrawLocked} defaultValue={selected.exchangeDate?.slice(0,10)} className="field-input"/></label><label className="field-label">Deadline (optional)<input type="date" name="deadline" disabled={isDrawLocked} defaultValue={selected.deadline?.slice(0,10)} className="field-input"/></label></>}<button disabled={busy || isDrawLocked} className="solid-button mt-4 w-full justify-center disabled:opacity-50">{busy?"Saving…":"Save changes"}</button></form>
       <TipCard title={mode === "wishlist" ? "Wishlist tips" : "Good to know"} tips={mode === "wishlist" ? ["One idea per line works best.", "Interests help when ideas run dry.", "Mention dislikes so you don't get scented candles."] : ["Budget and date are visible to everyone in the group.", "Changes lock once the draw starts.", "The group name can't be changed after creation."]}/>
       </div>
@@ -594,7 +625,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
     {mode === "restrictions" && selected && <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
       <PageBanner compact variant={1} back={{label:selected.name,onClick:()=>goTo("detail")}} eyebrow={selected.name} title="My restrictions" subtitle="Select participants you shouldn't draw as your recipient. They can still draw you."/>
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_300px]">
-        <RestrictionPicker group={selected} currentUserId={userId} token={token} selected={restrictionDraft} setSelected={setRestrictionDraft} onMessage={setMessage} onExpired={() => reportError(new AuthExpiredError())} onSaved={() => refreshSelected(selected.id)}/>
+        <RestrictionPicker group={selected} currentUserId={userId} token={token} selected={restrictionDraft} setSelected={setRestrictionDraft} onMessage={(text, tone) => notify(text, tone)} onExpired={() => reportError(new AuthExpiredError())} onSaved={async () => { await refreshSelected(selected.id); setMode("detail"); }}/>
         <TipCard title="How blocking works" tips={["Blocking is one-way: you won't draw them, but they can still draw you.", "Block as few people as you can. Too many restrictions can make a valid draw impossible.", "Restrictions lock once the draw starts."]}/>
       </div>
     </div>}

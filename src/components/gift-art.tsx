@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { LightsGarland } from "@/components/workshop-art";
 import { ArrowRight } from "lucide-react";
 
 type GiftBoxProps = { body: string; lid: string; ribbon: string; stripe?: string; className?: string };
@@ -34,9 +35,9 @@ export function GiftStack({ className }: { className?: string }) {
           <circle cx="190" cy="176" r="150" fill="#eee7d7" />
           <circle cx="190" cy="176" r="132" fill="none" stroke="#d3c5a8" />
           <ellipse cx="190" cy="300" rx="138" ry="14" fill="#485d48" opacity=".14" />
-          <svg x="40" y="150" width="170" height="170" viewBox="0 0 120 120"><GiftSvgBody body="#b32428" lid="#9b1c1f" ribbon="#f4c25a" /></svg>
-          <svg x="170" y="190" width="150" height="150" viewBox="0 0 120 120"><GiftSvgBody body="#2f7660" lid="#245543" ribbon="#fffaf0" stripe="#265f4d" /></svg>
-          <svg x="118" y="60" width="116" height="116" viewBox="0 0 120 120"><GiftSvgBody body="#fbbb1f" lid="#e6a312" ribbon="#b32428" /></svg>
+          <g className="gift-drop-svg" style={{ animationDelay: "0s" }}><svg x="40" y="150" width="170" height="170" viewBox="0 0 120 120"><GiftSvgBody body="#b32428" lid="#9b1c1f" ribbon="#f4c25a" /></svg></g>
+          <g className="gift-drop-svg" style={{ animationDelay: ".25s" }}><svg x="170" y="190" width="150" height="150" viewBox="0 0 120 120"><GiftSvgBody body="#2f7660" lid="#245543" ribbon="#fffaf0" stripe="#265f4d" /></svg></g>
+          <g className="gift-drop-svg" style={{ animationDelay: ".5s" }}><svg x="118" y="60" width="116" height="116" viewBox="0 0 120 120"><GiftSvgBody body="#fbbb1f" lid="#e6a312" ribbon="#b32428" /></svg></g>
           <Spark x={46} y={96} s={1.2} fill="#f4a95f" />
           <Spark x={330} y={110} s={1.4} fill="#f4a95f" />
           <Spark x={300} y={60} s={.9} />
@@ -68,6 +69,7 @@ export function LandingCta({ onStart }: { onStart: () => void }) {
   return (
     <section className="relative z-10 bg-[#f7f3e8] px-5 pb-16 pt-6">
       <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[36px] bg-[#008a52] px-6 py-14 text-center text-[#fffaf0] sm:rounded-[48px] sm:py-16">
+        <LightsGarland className="pointer-events-none absolute inset-x-0 top-0 h-8 w-full" count={26} />
         <div aria-hidden className="absolute -bottom-20 left-1/2 h-48 w-[110%] -translate-x-1/2 rounded-[50%] bg-[#007a49]" />
         <GiftBox body="#b32428" lid="#9b1c1f" ribbon="#f4c25a" className="absolute -bottom-3 left-4 hidden w-28 -rotate-6 sm:block md:left-12 md:w-36" />
         <GiftBox body="#fbbb1f" lid="#e6a312" ribbon="#b32428" className="absolute -bottom-2 right-4 hidden w-24 rotate-6 sm:block md:right-12 md:w-32" />

@@ -18,6 +18,8 @@ type ProfileScreenProps = {
   onLogout: () => void;
   onNameSaved: (name: string) => void;
   onOpenGroups: () => void;
+  onNotify: (text: string, tone?: "success" | "error" | "info") => void;
+  onRetryProfile?: () => void;
 };
 
 function initials(name: string) {
@@ -41,7 +43,7 @@ function cognitoMessage(error: unknown, fallback: string) {
   return error.message || fallback;
 }
 
-export function ProfileScreen({ username, email, token, groups, profilePending, onBack, onLogout, onNameSaved, onOpenGroups }: ProfileScreenProps) {
+export function ProfileScreen({ username, email, token, groups, profilePending, onBack, onLogout, onNameSaved, onOpenGroups, onNotify, onRetryProfile }: ProfileScreenProps) {
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState(username);
   const [nameStatus, setNameStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -67,7 +69,7 @@ export function ProfileScreen({ username, email, token, groups, profilePending, 
       await createProfile(token, { name, email });
       onNameSaved(name);
       setEditing(false);
-      setNameStatus({ kind: "ok", text: "Display name updated." });
+      onNotify("Display name updated.", "success");
     } catch (error) {
       setNameStatus({ kind: "error", text: cognitoMessage(error, "Couldn't update your name. Please try again.") });
     } finally { setSavingName(false); }
@@ -83,7 +85,7 @@ export function ProfileScreen({ username, email, token, groups, profilePending, 
     try {
       await updatePassword({ oldPassword, newPassword });
       setOldPassword(""); setNewPassword(""); setPasswordAttempted(false);
-      setPasswordStatus({ kind: "ok", text: "Password updated." });
+      onNotify("Password updated. Use it next time you sign in.", "success");
     } catch (error) {
       setPasswordStatus({ kind: "error", text: cognitoMessage(error, "Couldn't update your password. Please try again.") });
     } finally { setSavingPassword(false); }
@@ -103,7 +105,7 @@ export function ProfileScreen({ username, email, token, groups, profilePending, 
           <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#a34343]">Your account</p>
           <h1 className="mt-1 font-serif text-4xl">{username}</h1>
           <p className="mt-1 flex items-center gap-2 text-[#68766b]"><Mail size={15} /> {email || "Email not available"}</p>
-          {profilePending && <p className="mt-4 rounded-xl border border-[#e4c8be] bg-[#f8ece8] px-4 py-2.5 text-sm text-[#8a3a32]">Your profile setup hasn&apos;t finished yet. Use “Retry profile setup” in the banner above.</p>}
+          {profilePending && <p className="mt-4 rounded-xl border border-[#e4c8be] bg-[#f8ece8] px-4 py-2.5 text-sm text-[#8a3a32]">Your profile setup hasn&apos;t finished yet.{onRetryProfile && <> <button type="button" onClick={onRetryProfile} className="font-semibold underline underline-offset-4">Retry profile setup</button></>}</p>}
         </div>
       </section>
 

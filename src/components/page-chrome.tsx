@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LightsGarland } from "@/components/workshop-art";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Copy, Lightbulb, Users } from "lucide-react";
 import type { Group } from "@/lib/api";
 import { GiftBox } from "@/components/gift-art";
@@ -55,9 +56,9 @@ const AVATAR_TONES = [
   "bg-[#245543] text-[#fffaf0]",
 ];
 
-export function Avatar({ name, index = 0, size = "md", ring }: { name: string; index?: number; size?: "sm" | "md" | "lg"; ring?: boolean }) {
+export function Avatar({ name, index = 0, size = "md", ring, delay }: { name: string; index?: number; size?: "sm" | "md" | "lg"; ring?: boolean; delay?: number }) {
   const dim = size === "sm" ? "h-8 w-8 text-xs" : size === "lg" ? "h-12 w-12 text-lg" : "h-10 w-10 text-sm";
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-serif font-semibold ${dim} ${AVATAR_TONES[index % AVATAR_TONES.length]} ${ring ? "ring-2 ring-[#fffdf7]" : ""}`}>{(name.trim().charAt(0) || "?").toUpperCase()}</span>;
+  return <span aria-hidden style={delay === undefined ? undefined : ({ "--d": `${delay}ms` } as React.CSSProperties)} className={`grid shrink-0 place-items-center rounded-full font-serif font-semibold ${delay === undefined ? "" : "pop-in"} ${dim} ${AVATAR_TONES[index % AVATAR_TONES.length]} ${ring ? "ring-2 ring-[#fffdf7]" : ""}`}>{(name.trim().charAt(0) || "?").toUpperCase()}</span>;
 }
 
 export function StatusChip({ state }: { state?: string }) {
@@ -91,11 +92,15 @@ export function PageBanner({ eyebrow, title, subtitle, back, actions, variant = 
   return (
     <section className={`relative overflow-hidden rounded-[32px] bg-[#008a52] px-6 text-[#fffaf0] sm:rounded-[44px] sm:px-10 ${compact ? "py-7" : "py-8 sm:py-10"}`}>
       <div aria-hidden className="absolute -bottom-20 left-1/2 h-40 w-[120%] -translate-x-1/2 rounded-[50%] bg-[#007a49]" />
-      <BannerStar className="left-[46%] top-5" size={22} />
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {[[8, 5, 9, 0], [19, 4, 11, 2.2], [33, 6, 8, 4.1], [48, 4, 12, 1.3], [61, 5, 9.5, 3.3], [74, 4, 10.5, 0.7], [86, 6, 8.5, 2.8], [95, 4, 11.5, 5]].map(([l, sz, dur, d], i) => <span key={i} className="snow-dot short" style={{ left: `${l}%`, "--s": `${sz}px`, "--dur": `${dur}s`, "--del": `-${d}s` } as React.CSSProperties} />)}
+      </div>
+      <LightsGarland className="pointer-events-none absolute inset-x-0 top-0 h-7 w-full opacity-90" count={22} />
+      <BannerStar className="left-[46%] top-9" size={22} />
       <BannerStar className="right-[30%] top-8" size={30} />
       <div aria-hidden className="pointer-events-none absolute bottom-0 right-6 hidden items-end gap-2 lg:flex sm:right-10">
-        <GiftBox body={a[0]} lid={a[1]} ribbon={a[2]} stripe={a[3]} className="h-28 w-28 -rotate-6" />
-        <GiftBox body={b[0]} lid={b[1]} ribbon={b[2]} stripe={b[3]} className="mb-3 h-20 w-20 rotate-6" />
+        <div className="gift-drop"><div className="gift-bob"><GiftBox body={a[0]} lid={a[1]} ribbon={a[2]} stripe={a[3]} className="h-28 w-28 -rotate-6" /></div></div>
+        <div className="gift-drop" style={{ "--gd": ".25s" } as React.CSSProperties}><div className="gift-bob" style={{ "--d": "-1.4s" } as React.CSSProperties}><GiftBox body={b[0]} lid={b[1]} ribbon={b[2]} stripe={b[3]} className="mb-3 h-20 w-20 rotate-6" /></div></div>
       </div>
       <div className="relative">
         {back && <button onClick={back.onClick} className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-[#fffaf0]/12 px-3 py-1.5 font-ui text-xs text-[#e4f4ea] hover:bg-[#fffaf0]/20"><ArrowLeft size={13} /> {back.label}</button>}
@@ -108,10 +113,10 @@ export function PageBanner({ eyebrow, title, subtitle, back, actions, variant = 
   );
 }
 
-export function StatTile({ icon, label, value, hint, tone = 0 }: { icon: React.ReactNode; label: string; value: string; hint?: string; tone?: number }) {
+export function StatTile({ icon, label, value, hint, tone = 0, delay = 0 }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string; tone?: number; delay?: number }) {
   const tones = ["bg-[#f4e1de] text-[#a32428]", "bg-[#dcebe3] text-[#245543]", "bg-[#fdeeba] text-[#8a5a00]"];
   return (
-    <div className="flex items-center gap-4 rounded-[24px] border border-[#e4dac6] bg-[#fffdf7] p-4 transition hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-24px_#485d48]">
+    <div style={{ "--d": `${delay}ms` } as React.CSSProperties} className="rise-in flex items-center gap-4 rounded-[24px] border border-[#e4dac6] bg-[#fffdf7] p-4 transition hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-24px_#485d48]">
       <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${tones[tone % tones.length]}`}>{icon}</span>
       <div className="min-w-0">
         <p className="font-ui text-[11px] uppercase tracking-wider text-[#778276]">{label}</p>
@@ -134,7 +139,7 @@ export function GroupCard({ group, index, onOpen }: { group: Group; index: numbe
   const people = group.participants ?? [];
   const days = daysUntil(group.exchangeDate);
   return (
-    <button onClick={onOpen} className="group flex flex-col rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-5 text-left transition hover:-translate-y-1 hover:shadow-[0_22px_40px_-28px_#485d48]">
+    <button onClick={onOpen} style={{ "--d": `${index * 90}ms` } as React.CSSProperties} className="rise-in group flex flex-col rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-5 text-left transition hover:-translate-y-1 hover:shadow-[0_22px_40px_-28px_#485d48]">
       <div className="flex items-start justify-between gap-3">
         <span className={`grid h-16 w-16 place-items-center rounded-2xl ${tile.bg}`}>
           <GiftBox body={tile.gift[0]} lid={tile.gift[1]} ribbon={tile.gift[2]} stripe={tile.gift[3]} className="h-12 w-12 transition group-hover:-rotate-6 group-hover:scale-110" />
@@ -156,10 +161,10 @@ export function GroupCard({ group, index, onOpen }: { group: Group; index: numbe
   );
 }
 
-export function ActionTile({ icon, label, hint, tone = 0, onClick }: { icon: React.ReactNode; label: string; hint: string; tone?: number; onClick: () => void }) {
+export function ActionTile({ icon, label, hint, tone = 0, onClick, delay = 0 }: { icon: React.ReactNode; label: string; hint: string; tone?: number; onClick: () => void; delay?: number }) {
   const tones = ["bg-[#f4e1de] text-[#a32428]", "bg-[#dcebe3] text-[#245543]", "bg-[#fdeeba] text-[#8a5a00]", "bg-[#e6e1f1] text-[#4b3d86]"];
   return (
-    <button onClick={onClick} className="group flex w-full items-center gap-4 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#245543]/40 hover:shadow-[0_14px_26px_-22px_#485d48]">
+    <button onClick={onClick} style={{ "--d": `${delay}ms` } as React.CSSProperties} className="rise-in group flex w-full items-center gap-4 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#245543]/40 hover:shadow-[0_14px_26px_-22px_#485d48]">
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tones[tone % tones.length]}`}>{icon}</span>
       <span className="min-w-0 flex-1"><span className="block font-serif text-base font-semibold text-[#213c31]">{label}</span><span className="block truncate text-xs text-[#778276]">{hint}</span></span>
       <ArrowRight size={16} className="shrink-0 text-[#b99551] transition group-hover:translate-x-1" />
@@ -175,6 +180,7 @@ export function InviteCodeCard({ code }: { code: string }) {
   return (
     <div className="relative overflow-hidden rounded-2xl bg-[#245543] p-4 text-[#fffaf0]">
       <span aria-hidden className="absolute -right-3 -top-3 h-14 w-14 rounded-full bg-[#fffdf7]/10" />
+      <span aria-hidden className="fire-glow pointer-events-none absolute -bottom-10 left-1/2 h-24 w-[120%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(255,170,60,.55),transparent)]" />
       <span aria-hidden className="absolute right-4 top-4 h-2.5 w-2.5 rounded-full bg-[#245543] ring-2 ring-[#f4c25a]" />
       <p className="font-ui text-[11px] uppercase tracking-wider text-[#f4c25a]">Invite code</p>
       <p className="mt-1 font-ui text-2xl font-medium tracking-[.2em]">{code}</p>

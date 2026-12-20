@@ -20,7 +20,7 @@ export function RestrictionPicker({
   token: string;
   selected: string[];
   setSelected: (value: string[] | ((current: string[]) => string[])) => void;
-  onMessage: (message: string) => void;
+  onMessage: (message: string, tone?: "success" | "error" | "info") => void;
   onExpired: () => void;
   onSaved?: () => void | Promise<void>;
 }) {
@@ -33,17 +33,17 @@ export function RestrictionPicker({
 
   async function save() {
     if (locked) {
-      onMessage("Restrictions are locked after the draw has started.");
+      onMessage("Restrictions are locked after the draw has started.", "error");
       return;
     }
     setSaving(true);
     try {
       await groupsApi.restrictions(token, group.id, { restrictedUsers: selected });
-      onMessage("Your pairing preferences were saved.");
+      onMessage("Your pairing preferences were saved.", "success");
       if (onSaved) await onSaved();
     } catch (error) {
       if (error instanceof AuthExpiredError) onExpired();
-      else onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.");
+      else onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.", "error");
     } finally {
       setSaving(false);
     }
