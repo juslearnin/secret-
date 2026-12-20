@@ -72,8 +72,8 @@ def validate_assignment(
 ) -> bool:
     """Return True only if assignments form a valid complete Secret Santa draw.
 
-    A restriction is treated as a pair-level restriction: if either person
-    lists the other, neither direction is allowed.
+    A restriction is directional: if A lists B, A may not give to B, but B may
+    still give to A.
     """
     people, blocked = _normalise_input(participants, restrictions)
     expected = set(people)
@@ -87,7 +87,7 @@ def validate_assignment(
     for giver, receiver in assignments.items():
         if giver == receiver:
             return False
-        if receiver in blocked[giver] or giver in blocked[receiver]:
+        if receiver in blocked[giver]:
             return False
     return True
 
@@ -116,7 +116,6 @@ def generate_assignments(
             for receiver in people
             if receiver != giver
             and receiver not in blocked[giver]
-            and giver not in blocked[receiver]
         ]
         rng.shuffle(candidates)
         graph[giver] = candidates

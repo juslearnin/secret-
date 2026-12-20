@@ -189,3 +189,27 @@ class MemoryRepository:
             for key in list(self.assignments):
                 if key[0] == gid and key[1] == version:
                     del self.assignments[key]
+
+    def transfer_organizer(self, gid, expected_organizer, new_organizer, updated_at):
+        with self._lock:
+            g = self.groups.get(gid)
+            if not g:
+                raise NotFound('Group not found')
+            if g.get('organizerId') != expected_organizer:
+                raise Conflict('ORGANIZER_CHANGED', 'The organiser changed; refresh and try again')
+            g['organizerId'] = new_organizer
+            g['updatedAt'] = updated_at
+            return deepcopy(g)
+
+    def delete_group(self, gid, organizer_id):
+        with self._lock:
+            g = self.groups.get(gid)
+            if not g:
+                raise NotFound('Group not found')
+            if g.get('organizerId') != organizer_id:
+                raise Forbidden('Only the organiser can delete the group')
+            del self.groups[gid]
+            for key in [k for k in self.members if k[0] == gid]:
+                del self.members[key]
+            for key in [k for k in self.assignments if k[0] == gid]:
+                del self.assignments[key]

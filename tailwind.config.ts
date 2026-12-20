@@ -9,6 +9,11 @@ export default {
   ],
   theme: {
   	extend: {
+  		fontFamily: {
+  			serif: ['var(--font-display)', 'system-ui', 'sans-serif'],
+  			ui: ['var(--font-ui-mono)', 'ui-monospace', 'monospace'],
+  			chunk: ['var(--font-chunk)', 'var(--font-display)', 'system-ui', 'sans-serif']
+  		},
   		colors: {
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',

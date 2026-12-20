@@ -9,7 +9,6 @@ export function RestrictionPicker({
   group,
   currentUserId,
   token,
-  demo,
   selected,
   setSelected,
   onMessage,
@@ -19,10 +18,9 @@ export function RestrictionPicker({
   group: Group;
   currentUserId?: string;
   token: string;
-  demo: boolean;
   selected: string[];
   setSelected: (value: string[] | ((current: string[]) => string[])) => void;
-  onMessage: (message: string) => void;
+  onMessage: (message: string, tone?: "success" | "error" | "info") => void;
   onExpired: () => void;
   onSaved?: () => void | Promise<void>;
 }) {
@@ -34,29 +32,25 @@ export function RestrictionPicker({
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    if (demo) {
-      onMessage("Demo preview is read-only; pairing preferences are not saved.");
-      return;
-    }
     if (locked) {
-      onMessage("Restrictions are locked after the draw has started.");
+      onMessage("Restrictions are locked after the draw has started.", "error");
       return;
     }
     setSaving(true);
     try {
       await groupsApi.restrictions(token, group.id, { restrictedUsers: selected });
-      onMessage("Your pairing preferences were saved.");
+      onMessage("Your pairing preferences were saved.", "success");
       if (onSaved) await onSaved();
     } catch (error) {
       if (error instanceof AuthExpiredError) onExpired();
-      else onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.");
+      else onMessage(error instanceof Error ? error.message : "Could not save pairing preferences.", "error");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <section className="restriction-picker mx-auto mt-5 max-w-xl overflow-hidden rounded-3xl border border-[#e2d7c2] bg-[#fffdf7] shadow-[0_12px_32px_-26px_#304d3c]">
+    <section className="restriction-picker w-full overflow-hidden rounded-3xl border border-[#e2d7c2] bg-[#fffdf7] shadow-[0_12px_32px_-26px_#304d3c]">
       <div className="flex items-start justify-between gap-4 border-b border-[#eee6d7] px-5 py-5 sm:px-6">
         <div>
           <div className="flex items-center gap-2 text-[#a34343]">
@@ -65,7 +59,7 @@ export function RestrictionPicker({
           </div>
           <h2 className="mt-2 font-serif text-2xl text-[#213c31]">Who should you avoid?</h2>
           <p className="mt-1 max-w-sm text-sm leading-5 text-[#68766b]">
-            Select anyone you must not be matched with. Restrictions apply in both directions.
+            Select anyone you shouldn't be giving a gift to. This only affects who you draw; they can still draw you.
           </p>
         </div>
         <span className="rounded-full bg-[#f6eee5] px-3 py-1 text-xs font-semibold text-[#9b4a43]">
@@ -148,16 +142,5 @@ export function RestrictionPicker({
         </div>
       </div>
     </section>
-  );
-}
-
-export function PrivacyGuidance({ demo }: { demo: boolean }) {
-  return (
-    <aside className="mx-auto mt-8 max-w-6xl px-5">
-      <div className="rounded-2xl border border-[#d9cfbb] bg-[#fffdf7] px-5 py-4 text-sm leading-6 text-[#59685d]">
-        <strong className="text-[#245543]">Privacy & fairness.</strong> Wishlists and pairing preferences are private to the signed-in participant. Each recipient is fetched through their own assignment view; this screen never requests the full draw. A late dropout or impossible set of restrictions must be resolved by the organizer/backend before the draw can continue—this interface does not calculate or reveal replacement assignments.
-        {demo && <span className="ml-1 font-semibold text-[#a34343]"> Demo mode never saves or reveals real data.</span>}
-      </div>
-    </aside>
   );
 }

@@ -14,6 +14,7 @@ if ROOT not in sys.path:
 from backend.api import handler
 from backend.errors import AppError, Conflict, Forbidden, NotFound
 from backend.repositories.memory import MemoryRepository
+from backend.services.matching import generate_assignments
 from backend.services.application import SecretSantaService
 from backend.services.matching import validate_assignment
 
@@ -199,7 +200,7 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(st, 409)
         self.assertEqual(err['error']['code'], 'RESTRICTIONS_LOCKED')
 
-        # Each participant reveals only their own recipient, respecting symmetric restriction (u2 <-> u3)
+        # Each participant reveals only their own recipient, respecting u2's restriction (u2 may not give to u3)
         mapping = {}
         for i in range(1, 5):
             st, rev, _ = self._call('GET', f'/groups/{gid}/assignment', token=f'tok-u{i}')
@@ -257,6 +258,51 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(self.repo.get_group(gid)['status'], 'OPEN')
         self.assertEqual(self.repo.get_group(gid)['drawState'], 'INVALIDATED')
 
+    def test_list_includes_organiser_flag_and_participant_count(self):
+        gid, _ = self._bootstrap_group(4)
+        st, body, _ = self._call('GET', '/groups', token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertTrue(body['groups'][0]['isOrganizer'])
+        self.assertEqual(body['groups'][0]['participantCount'], 4)
+        st, body, _ = self._call('GET', '/groups', token='tok-u2')
+        self.assertFalse(body['groups'][0]['isOrganizer'])
+
+    def test_transfer_organiser_then_old_organiser_can_leave(self):
+        gid, _ = self._bootstrap_group(4)
+        st, body, _ = self._call('POST', f'/groups/{gid}/leave', token='tok-u1')
+        self.assertEqual(st, 409)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u2'}, token='tok-u2')
+        self.assertEqual(st, 403)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u1'}, token='tok-u1')
+        self.assertEqual(st, 400)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'outsider'}, token='tok-u1')
+        self.assertEqual(st, 404)
+        st, body, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u2'}, token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertEqual(body['organizerId'], 'u2')
+        st, body, _ = self._call('GET', f'/groups/{gid}', token='tok-u2')
+        self.assertTrue(body['isOrganizer'])
+        st, _, _ = self._call('POST', f'/groups/{gid}/leave', token='tok-u1')
+        self.assertEqual(st, 200)
+        st, _, _ = self._call('POST', f'/groups/{gid}/draw', token='tok-u1')
+        self.assertEqual(st, 403)
+
+    def test_only_organiser_can_delete_group_and_everything_is_removed(self):
+        gid, _ = self._bootstrap_group(4)
+        st, _, _ = self._call('POST', f'/groups/{gid}/draw', token='tok-u1')
+        self.assertEqual(st, 200)
+        st, _, _ = self._call('DELETE', f'/groups/{gid}', token='tok-u2')
+        self.assertEqual(st, 403)
+        st, body, _ = self._call('DELETE', f'/groups/{gid}', token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertTrue(body['success'])
+        st, _, _ = self._call('GET', f'/groups/{gid}', token='tok-u1')
+        self.assertEqual(st, 404)
+        st, body, _ = self._call('GET', '/groups', token='tok-u2')
+        self.assertEqual(body['groups'], [])
+        self.assertEqual(self.repo.assignments, {})
+        self.assertEqual(self.repo.members, {})
+
     def test_concurrent_draws_only_one_wins(self):
         gid, _ = self._bootstrap_group(4)
 
@@ -274,6 +320,31 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(len(successes), 1)
         self.assertEqual(len(conflicts), 4)
         self.assertEqual(self.repo.get_group(gid)['drawVersion'], 1)
+
+
+class DirectionalRestrictionTests(unittest.TestCase):
+    def test_restriction_blocks_only_the_listing_giver(self):
+        people = ['a', 'b']
+        # a may not give to b, so the only valid pairing would be a->b/b->a: impossible for a.
+        with self.assertRaises(Exception):
+            generate_assignments(people, {'a': ['b']})
+        # Three people: a blocks b. b->a must remain allowed.
+        self.assertFalse(validate_assignment(['a', 'b', 'c'], {'a': 'b', 'b': 'c', 'c': 'a'}, {'a': ['b']}))
+        self.assertTrue(validate_assignment(['a', 'b', 'c'], {'a': 'c', 'b': 'a', 'c': 'b'}, {'a': ['b']}))
+
+    def test_mutual_blocks_still_respected_and_draw_succeeds(self):
+        people = ['a', 'b', 'c', 'd']
+        restrictions = {'a': ['b'], 'b': ['a']}
+        for seed in range(50):
+            mapping = generate_assignments(people, restrictions, seed=seed)
+            self.assertNotEqual(mapping['a'], 'b')
+            self.assertNotEqual(mapping['b'], 'a')
+
+    def test_one_way_block_allows_reverse_pairing(self):
+        # Only valid draw is the cycle a->c->b->a ... with a blocking b, b->a is the required edge.
+        for seed in range(50):
+            mapping = generate_assignments(['a', 'b', 'c'], {'a': ['b'], 'c': ['a']}, seed=seed)
+            self.assertEqual(mapping, {'a': 'c', 'c': 'b', 'b': 'a'})
 
 
 if __name__ == '__main__':
