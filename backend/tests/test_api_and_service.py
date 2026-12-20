@@ -258,6 +258,51 @@ class SecretSantaBackendTests(unittest.TestCase):
         self.assertEqual(self.repo.get_group(gid)['status'], 'OPEN')
         self.assertEqual(self.repo.get_group(gid)['drawState'], 'INVALIDATED')
 
+    def test_list_includes_organiser_flag_and_participant_count(self):
+        gid, _ = self._bootstrap_group(4)
+        st, body, _ = self._call('GET', '/groups', token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertTrue(body['groups'][0]['isOrganizer'])
+        self.assertEqual(body['groups'][0]['participantCount'], 4)
+        st, body, _ = self._call('GET', '/groups', token='tok-u2')
+        self.assertFalse(body['groups'][0]['isOrganizer'])
+
+    def test_transfer_organiser_then_old_organiser_can_leave(self):
+        gid, _ = self._bootstrap_group(4)
+        st, body, _ = self._call('POST', f'/groups/{gid}/leave', token='tok-u1')
+        self.assertEqual(st, 409)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u2'}, token='tok-u2')
+        self.assertEqual(st, 403)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u1'}, token='tok-u1')
+        self.assertEqual(st, 400)
+        st, _, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'outsider'}, token='tok-u1')
+        self.assertEqual(st, 404)
+        st, body, _ = self._call('POST', f'/groups/{gid}/transfer', {'userId': 'u2'}, token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertEqual(body['organizerId'], 'u2')
+        st, body, _ = self._call('GET', f'/groups/{gid}', token='tok-u2')
+        self.assertTrue(body['isOrganizer'])
+        st, _, _ = self._call('POST', f'/groups/{gid}/leave', token='tok-u1')
+        self.assertEqual(st, 200)
+        st, _, _ = self._call('POST', f'/groups/{gid}/draw', token='tok-u1')
+        self.assertEqual(st, 403)
+
+    def test_only_organiser_can_delete_group_and_everything_is_removed(self):
+        gid, _ = self._bootstrap_group(4)
+        st, _, _ = self._call('POST', f'/groups/{gid}/draw', token='tok-u1')
+        self.assertEqual(st, 200)
+        st, _, _ = self._call('DELETE', f'/groups/{gid}', token='tok-u2')
+        self.assertEqual(st, 403)
+        st, body, _ = self._call('DELETE', f'/groups/{gid}', token='tok-u1')
+        self.assertEqual(st, 200)
+        self.assertTrue(body['success'])
+        st, _, _ = self._call('GET', f'/groups/{gid}', token='tok-u1')
+        self.assertEqual(st, 404)
+        st, body, _ = self._call('GET', '/groups', token='tok-u2')
+        self.assertEqual(body['groups'], [])
+        self.assertEqual(self.repo.assignments, {})
+        self.assertEqual(self.repo.members, {})
+
     def test_concurrent_draws_only_one_wins(self):
         gid, _ = self._bootstrap_group(4)
 

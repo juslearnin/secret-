@@ -153,7 +153,7 @@ export function GroupCard({ group, index, onOpen }: { group: Group; index: numbe
           {people.length > 0 ? (
             <div className="flex -space-x-2">{people.slice(0, 4).map((p, i) => <Avatar key={p.userId ?? i} name={p.name || p.email || "?"} index={i} size="sm" ring />)}</div>
           ) : <span className="grid h-8 w-8 place-items-center rounded-full bg-[#edf0e7] text-[#56705f]"><Users size={15} /></span>}
-          <span className="ml-3 text-sm text-[#69766b]">{count ?? "—"} {count === 1 ? "person" : "people"}</span>
+          {count != null && <span className="ml-3 text-sm text-[#69766b]">{count} {count === 1 ? "person" : "people"}</span>}
         </div>
         <span className="flex items-center gap-2 font-ui text-sm text-[#245543]">{group.budgetMin != null && group.budgetMax != null ? `$${group.budgetMin}–$${group.budgetMax}` : "Budget TBD"}<ArrowRight size={16} className="text-[#b99551] transition group-hover:translate-x-1" /></span>
       </div>

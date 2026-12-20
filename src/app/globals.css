@@ -110,7 +110,7 @@ main > section, main > div:not(.fixed):not(.shell) { animation: floatIn 260ms ea
 @media (prefers-reduced-motion: reduce) { .snow-dot { display: none !important; } .reveal { opacity: 1; transform: none; } }
 
 /* ---- Toasts + workshop video ---- */
-@keyframes toast-in { from { opacity: 0; transform: translateY(-16px) scale(.96) } to { opacity: 1; transform: none } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(.96) } to { opacity: 1; transform: none } }
 @keyframes toast-bar { from { transform: scaleX(1) } to { transform: scaleX(0) } }
 .toast-in { animation: toast-in .35s cubic-bezier(.2,.8,.2,1) backwards; }
 .toast-bar { animation: toast-bar linear forwards; }

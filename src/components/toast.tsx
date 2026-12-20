@@ -26,7 +26,7 @@ export function Toast({ toast, busy, onClose }: { toast: ToastData | null; busy?
   if (!toast) return null;
   const tone = TONES[toast.tone];
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-3 sm:justify-end sm:px-6 sm:top-5">
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex justify-center px-3 sm:bottom-6 sm:justify-end sm:px-6">
       <div
         key={toast.id}
         role={toast.tone === "error" ? "alert" : "status"}

@@ -265,6 +265,15 @@ export const groupsApi = {
       "POST",
       {}
     ),
+  transfer: (token: string, id: string, newOrganizerId: string) =>
+    api<{ message?: string; groupId?: string; organizerId?: string }>(
+      `/groups/${encodeURIComponent(id)}/transfer`,
+      token,
+      "POST",
+      { userId: newOrganizerId }
+    ),
+  remove: (token: string, id: string) =>
+    api<{ message?: string; groupId?: string }>(`/groups/${encodeURIComponent(id)}`, token, "DELETE"),
   assignment: (token: string, id: string) => api<Assignment>(`/groups/${encodeURIComponent(id)}/assignment`, token),
   dropout: (token: string, id: string, targetUserId: string, reason?: string) =>
     api<{ message?: string; groupId?: string; drawVersion?: number; status?: string }>(

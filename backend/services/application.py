@@ -111,7 +111,14 @@ class SecretSantaService:
         return out
 
     def list_groups(self, uid):
-        return {'groups': [self._group_public(g) for g in self.repo.list_groups_for_user(uid)]}
+        groups = []
+        for g in self.repo.list_groups_for_user(uid):
+            item = self._group_public(g)
+            active = [m for m in self.repo.list_members(g['groupId']) if m.get('status') == 'ACTIVE']
+            item['participantCount'] = len(active)
+            item['isOrganizer'] = g.get('organizerId') == uid
+            groups.append(item)
+        return {'groups': groups}
 
     def group_details(self, gid, uid):
         g, m = self._group_member(gid, uid)
@@ -190,6 +197,29 @@ class SecretSantaService:
             result = self._handle_dropout(g, uid)
             return {'message': 'Successfully left the group', 'groupId': gid, 'status': 'LEFT', **result}
         return {'message': 'Successfully left the group', 'groupId': gid, 'status': 'LEFT'}
+
+    def transfer_organizer(self, gid, uid, body):
+        g, _ = self._group_member(gid, uid)
+        if g['organizerId'] != uid:
+            raise Forbidden('Only the organiser can hand over the group')
+        target = body.get('userId')
+        if not isinstance(target, str) or not target.strip():
+            raise AppError('VALIDATION_ERROR', 'userId of the new organiser is required', 400)
+        target = target.strip()
+        if target == uid:
+            raise AppError('VALIDATION_ERROR', 'Choose someone other than yourself', 400)
+        member = self.repo.get_member(gid, target)
+        if not member or member.get('status') != 'ACTIVE':
+            raise NotFound('Active participant not found')
+        self.repo.transfer_organizer(gid, uid, target, now())
+        return {'message': 'Organiser role handed over', 'groupId': gid, 'organizerId': target}
+
+    def delete_group(self, gid, uid):
+        g, _ = self._group_member(gid, uid)
+        if g['organizerId'] != uid:
+            raise Forbidden('Only the organiser can delete the group')
+        self.repo.delete_group(gid, uid)
+        return {'message': 'Group deleted', 'groupId': gid}
 
     def update_settings(self, gid, uid, body):
         g, _ = self._group_member(gid, uid)

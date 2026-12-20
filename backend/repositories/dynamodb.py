@@ -503,3 +503,45 @@ class DynamoRepository:
         with self.assignments.batch_writer() as batch:
             for item in items:
                 batch.delete_item(Key={'groupId': gid, 'assignmentKey': item['assignmentKey']})
+
+    def transfer_organizer(self, gid, expected_organizer, new_organizer, updated_at):
+        try:
+            response = self.groups.update_item(
+                Key={'groupId': gid},
+                UpdateExpression='SET organizerId = :new, updatedAt = :ts',
+                ConditionExpression='attribute_exists(groupId) AND organizerId = :old',
+                ExpressionAttributeValues={':new': new_organizer, ':old': expected_organizer, ':ts': updated_at},
+                ReturnValues='ALL_NEW',
+            )
+            return _normalize(response.get('Attributes', {}))
+        except ClientError as exc:
+            if _is_condition_failed(exc):
+                raise Conflict('ORGANIZER_CHANGED', 'The organiser changed; refresh and try again') from exc
+            raise
+
+    def delete_group(self, gid, organizer_id):
+        # Remove the group first so it disappears for everyone straight away, then clean up its rows.
+        try:
+            self.groups.delete_item(
+                Key={'groupId': gid},
+                ConditionExpression='attribute_exists(groupId) AND organizerId = :org',
+                ExpressionAttributeValues={':org': organizer_id},
+            )
+        except ClientError as exc:
+            if _is_condition_failed(exc):
+                raise Forbidden('Only the organiser can delete the group') from exc
+            raise
+        for member in self.list_members(gid):
+            self.members.delete_item(Key={'groupId': gid, 'userId': member['userId']})
+        args = {'KeyConditionExpression': Key('groupId').eq(gid), 'ConsistentRead': True}
+        keys = []
+        while True:
+            response = self.assignments.query(**args)
+            keys.extend(response.get('Items', []))
+            last = response.get('LastEvaluatedKey')
+            if not last:
+                break
+            args['ExclusiveStartKey'] = last
+        with self.assignments.batch_writer() as batch:
+            for item in keys:
+                batch.delete_item(Key={'groupId': gid, 'assignmentKey': item['assignmentKey']})

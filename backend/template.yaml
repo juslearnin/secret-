@@ -84,6 +84,12 @@ Resources:
         LookupGroup:
           Type: HttpApi
           Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/lookup, Method: GET }
+        DeleteGroup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}, Method: DELETE }
+        TransferOrganizer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}/transfer, Method: POST }
         GetGroup:
           Type: HttpApi
           Properties: { ApiId: !Ref SecretSantaApi, Path: /groups/{id}, Method: GET }
@@ -124,6 +130,7 @@ Resources:
           - GET
           - POST
           - PUT
+          - DELETE
           - OPTIONS
         AllowHeaders:
           - Authorization

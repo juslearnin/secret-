@@ -41,7 +41,7 @@ def _response(status, body, event=None):
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': _allowed_origin(event),
         'Access-Control-Allow-Headers': 'Authorization,Content-Type',
-        'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
         'Vary': 'Origin',
     }
     return {
@@ -113,7 +113,7 @@ def lambda_handler(event, context):
             result = svc.lookup_group_by_invite(uid, body)
         else:
             match = re.fullmatch(
-                r'/groups/([^/]+)(?:/(join|leave|settings|wishlist|restrictions|draw|assignment|dropout))?',
+                r'/groups/([^/]+)(?:/(join|leave|settings|wishlist|restrictions|draw|assignment|dropout|transfer))?',
                 path,
             )
             if not match:
@@ -137,6 +137,10 @@ def lambda_handler(event, context):
                 result = svc.reveal(gid, uid)
             elif action == 'dropout' and method == 'POST':
                 result = svc.dropout(gid, uid, body)
+            elif action == 'transfer' and method == 'POST':
+                result = svc.transfer_organizer(gid, uid, body)
+            elif action is None and method == 'DELETE':
+                result = svc.delete_group(gid, uid)
             else:
                 raise AppError('METHOD_NOT_ALLOWED', 'Method not allowed for this endpoint', 405)
         return _response(status, {'success': True, **result}, event)

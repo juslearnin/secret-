@@ -54,7 +54,9 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
   const [token, setToken] = useState("");
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [rawGroups, setGroups] = useState<Group[]>([]);
+  // Older API responses don't flag the organiser on list items, so fall back to comparing ids.
+  const groups = rawGroups.map(g => g.isOrganizer === undefined ? { ...g, isOrganizer: Boolean(userId) && g.organizerId === userId } : g);
   const [selected, setSelected] = useState<Group | null>(null);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
@@ -86,6 +88,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   const [wishlist, setWishlist] = useState({ items: "", interests: "", dislikes: "" });
   const [restrictionDraft, setRestrictionDraft] = useState<string[]>([]);
   const [dropoutTarget, setDropoutTarget] = useState("");
+  const [transferTarget, setTransferTarget] = useState("");
   const [dropoutReason, setDropoutReason] = useState("");
 
   function hydrateFromGroup(group: Group) {
@@ -96,6 +99,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
     });
     setRestrictionDraft(group.myData?.restrictions ?? []);
     setDropoutTarget("");
+    setTransferTarget("");
     setDropoutReason("");
   }
 
@@ -541,16 +545,16 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
       <LandingCta onStart={() => openAuth("signup")}/>
     </>}
 
-    {authMode && <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-[#17251f]/50 p-4 backdrop-blur-sm sm:items-center" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)closeAuth()}}>
-      <form action={authSubmit} noValidate role="dialog" aria-modal="true" aria-labelledby="auth-title" className="my-4 w-full max-w-xl overflow-hidden rounded-[32px] border border-[#e6ddca] bg-[#fffdf7] shadow-2xl [&_.field-input]:py-3.5 [&_.field-input]:text-base [&_.field-label]:text-base [&_.solid-button]:py-3.5 [&_.solid-button]:text-base">
-        <div aria-hidden className="relative h-36 overflow-hidden bg-[#141f3f] sm:h-44"><NightScene className="absolute inset-0 h-full w-full"/><LightsGarland className="absolute inset-x-0 top-0 h-8 w-full" count={18}/><div className="absolute inset-0 bg-gradient-to-t from-[#fffdf7] via-transparent to-transparent"/></div>
-        <div className="p-7 pt-3 sm:p-10 sm:pt-4">
+    {authMode && <div className="fixed inset-0 z-30 flex items-start justify-center p-3 sm:justify-end sm:p-6 sm:pt-[6.9rem] lg:pr-[max(1.5rem,calc((100vw-1180px)/2+1.5rem))]" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)closeAuth()}}>
+      <form action={authSubmit} noValidate role="dialog" aria-modal="true" aria-labelledby="auth-title" className="flex max-h-[calc(100svh-1.5rem)] w-full max-w-[26rem] flex-col overflow-hidden rounded-[28px] sm:max-h-[calc(100svh-8.4rem)] border border-[#e6ddca] bg-[#fffdf7] shadow-2xl [&_.field-input]:py-2.5 [&_.field-input]:text-[15px] [&_.field-label]:mt-3.5 [&_.field-label]:text-sm [&_.field-input]:mt-1.5 [&_.solid-button]:py-2.5">
+        <div aria-hidden className="relative h-16 shrink-0 overflow-hidden bg-[#141f3f] sm:h-20"><NightScene className="absolute inset-0 h-full w-full"/><LightsGarland className="absolute inset-x-0 top-0 h-8 w-full" count={18}/><div className="absolute inset-0 bg-gradient-to-t from-[#fffdf7] via-transparent to-transparent"/></div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-5 pt-1 sm:p-6 sm:pt-1.5">
         <div className="flex items-start justify-between gap-4">
           <p className="text-xs font-bold uppercase tracking-[.18em] text-[#a34343]">{authMode === "signup" ? "A new tradition" : authMode === "verify" || authMode === "reset" ? "One last step" : authMode === "forgot" ? "Account recovery" : "Welcome back"}</p>
           <button type="button" aria-label="Close" disabled={busy} onClick={closeAuth} className="-mr-2 -mt-2 rounded-full p-2 text-[#6b7a6f] hover:bg-[#e9eddf] disabled:opacity-50"><X size={18}/></button>
         </div>
-        <h2 id="auth-title" className="mt-2 font-serif text-3xl font-semibold sm:text-4xl">{authMode === "signup" ? "Create your account" : authMode === "verify" ? "Verify your email" : authMode === "forgot" ? "Reset your password" : authMode === "reset" ? "Choose a new password" : "Sign in"}</h2>
-        <p className="mt-2 text-base text-[#68766b]">{authMode === "signup" ? "Takes a minute. We'll email you a code to confirm." : authMode === "verify" ? `Enter the code we sent to ${authEmail || "your email"}.` : authMode === "forgot" ? "Enter your email and we'll send a reset code." : authMode === "reset" ? "Enter the code from your email and pick a new password." : "Pick up where you left off."}</p>
+        <h2 id="auth-title" className="mt-2 font-serif text-2xl font-semibold sm:text-3xl">{authMode === "signup" ? "Create your account" : authMode === "verify" ? "Verify your email" : authMode === "forgot" ? "Reset your password" : authMode === "reset" ? "Choose a new password" : "Sign in"}</h2>
+        <p className="mt-1.5 text-sm text-[#68766b]">{authMode === "signup" ? "Takes a minute. We'll email you a code to confirm." : authMode === "verify" ? `Enter the code we sent to ${authEmail || "your email"}.` : authMode === "forgot" ? "Enter your email and we'll send a reset code." : authMode === "reset" ? "Enter the code from your email and pick a new password." : "Pick up where you left off."}</p>
         {authInfo && <p role="status" className="mt-4 rounded-xl border border-[#cfdcc9] bg-[#eef3e8] px-3 py-2 text-sm text-[#245543]">{authInfo}</p>}
         {authMode === "signup" && <label className="field-label">Username<input required name="name" value={authName} onChange={e=>setAuthName(e.target.value)} autoComplete="name" placeholder="Alex Rivera" aria-invalid={Boolean(authNameError)} className="field-input"/>{authNameError && <span role="alert" className="mt-1.5 block text-sm font-normal text-[#a34343]">{authNameError}</span>}</label>}
         <label className="field-label">Email<input required type="email" name="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" className="field-input"/></label>
@@ -596,8 +600,21 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
           </section>
           {selected.isOrganizer && <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
             <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="font-ui text-xs uppercase tracking-wider text-[#a34343]">Organiser controls</p><h2 className="mt-1 font-serif text-2xl font-semibold">Ready to draw names?</h2><p className="mt-1 max-w-md text-sm text-[#68766b]">Everyone gets their match privately. Wishlists and restrictions lock once you start.</p></div>
-            <button disabled={busy || isDrawLocked} className="solid-button !py-2.5" onClick={()=>{if(confirm("Start the draw now? Participants will not be able to change wishlists or restrictions afterwards.")){setDrawing(true);const startedAt=Date.now();void runAction(()=>groupsApi.draw(token,selected.id),(res)=>`Draw generated successfully (v${res.drawVersion ?? 1}${res.participantCount ? `, ${res.participantCount} participants` : ""}).`,{refreshGroup:true,refreshList:true}).finally(()=>window.setTimeout(()=>setDrawing(false),Math.max(0,2000-(Date.now()-startedAt))))}}}>Start Secret Santa draw</button></div>
-            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Remove a participant<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen && confirm(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`))void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?`Participant removed. A new sealed draw (v${res.drawVersion ?? "?"}) was generated.`:res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true})}}>Remove participant</button></div>}
+            <button disabled={busy || isDrawLocked} className="solid-button !py-2.5" onClick={()=>{if(confirm("Start the draw now? Participants will not be able to change wishlists or restrictions afterwards.")){setDrawing(true);const startedAt=Date.now();void runAction(()=>groupsApi.draw(token,selected.id),(res)=>`Draw generated successfully${res.participantCount ? ` for ${res.participantCount} participants` : ""}.`,{refreshGroup:true,refreshList:true}).finally(()=>window.setTimeout(()=>setDrawing(false),Math.max(0,2000-(Date.now()-startedAt))))}}}>Start Secret Santa draw</button></div>
+            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Remove a participant<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen && confirm(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`))void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?"Participant removed. A new sealed draw was generated.":res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true})}}>Remove participant</button></div>}
+          </section>}
+          {selected.isOrganizer && <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
+            <p className="font-ui text-xs uppercase tracking-wider text-[#a34343]">Group ownership</p>
+            <h2 className="mt-1 font-serif text-2xl font-semibold">Hand over or close the group</h2>
+            {removableParticipants.length > 0 ? <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] p-4">
+              <label className="min-w-[200px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Make this person the organiser<select value={transferTarget} onChange={e=>setTransferTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label>
+              <button disabled={busy || !transferTarget} className="outline-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen && confirm(`Make ${chosen.name} the organiser? You will become a regular participant.`))void runAction(()=>groupsApi.transfer(token,selected.id,transferTarget),`${chosen.name} is now the organiser.`,{refreshGroup:true,refreshList:true})}}>Make organiser</button>
+              <button disabled={busy || !transferTarget} className="solid-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen && confirm(`Make ${chosen.name} the organiser and leave this group?`))void runAction(async()=>{await groupsApi.transfer(token,selected.id,transferTarget);return groupsApi.leave(token,selected.id)},`${chosen.name} is now the organiser. You left the group.`,{goDashboard:true})}}>Make organiser &amp; leave</button>
+            </div> : <p className="mt-3 text-sm text-[#68766b]">Once someone else joins, you can hand the group over to them here.</p>}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ecd2cb] bg-[#fdf3f0] p-4">
+              <div><p className="font-semibold text-[#8a3a32]">Delete this group</p><p className="mt-0.5 max-w-md text-sm text-[#8a5a52]">Removes the group, every participant&apos;s wishlist and the draw for everyone. This can&apos;t be undone.</p></div>
+              <button disabled={busy} className="rounded-full bg-[#b02a28] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#962220] disabled:opacity-50" onClick={()=>{if(confirm(`Delete “${selected.name}” for everyone? This can't be undone.`))void runAction(()=>groupsApi.remove(token,selected.id),"The group was deleted.",{goDashboard:true})}}>Delete group</button>
+            </div>
           </section>}
         </div>
         <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start">
