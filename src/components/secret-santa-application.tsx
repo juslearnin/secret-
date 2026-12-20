@@ -16,6 +16,7 @@ import { CountUp, Reveal, useScrolled } from "@/components/motion";
 import { FaqSection } from "@/components/landing-sections";
 import { ActionTile, Avatar, GroupCard, InviteCodeCard, PageBanner, StatTile, StatusChip, TipCard, countdownText, daysUntil, formatDate } from "@/components/page-chrome";
 import { Toast, type ToastData, type ToastTone } from "@/components/toast";
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { NightScene, LightsGarland } from "@/components/workshop-art";
 import { passwordSummary, unmetPasswordRules } from "@/lib/password";
 import { LandingChristmasAtmosphere, LoadingSnowflake, StorybookReveal, SuccessCelebration } from "@/components/christmas-animations";
@@ -89,6 +90,8 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
   const [restrictionDraft, setRestrictionDraft] = useState<string[]>([]);
   const [dropoutTarget, setDropoutTarget] = useState("");
   const [transferTarget, setTransferTarget] = useState("");
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const ask = (message: string, onYes: () => void, opts: { title?: string; confirmLabel?: string; danger?: boolean } = {}) => setConfirmRequest({ message, ...opts, onConfirm: () => { setConfirmRequest(null); onYes(); } });
   const [dropoutReason, setDropoutReason] = useState("");
 
   function hydrateFromGroup(group: Group) {
@@ -111,6 +114,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
     window.sessionStorage.removeItem(FLASH_KEY);
     try { const flash = JSON.parse(raw) as { text: string; tone: ToastTone }; notify(flash.text, flash.tone); } catch { /* ignore */ }
   }, []);
+  useEffect(() => { if (user && authMode) setAuthMode(null); }, [user, authMode]);
   useEffect(() => {
     if (sessionReady && protectedRoute && !user) router.replace("/");
     if (sessionReady && !user && mode !== "home") { setMode("home"); openAuth("login"); }
@@ -290,24 +294,28 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         }
         const resolvedName = (savedName || attributes.name || email.split("@")[0] || email).trim();
         const resolvedEmail = attributes.email || email;
+        // Finish the profile call first so the dialog never lingers over a half signed-in page.
+        let profileFailed = false;
+        try {
+          await createProfile(jwt, { name: resolvedName, email: resolvedEmail });
+          if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_NAME_KEY);
+          if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_PROFILE_KEY);
+        } catch {
+          profileFailed = true;
+          if (typeof window !== "undefined") window.sessionStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify({ userId: current.userId, name: resolvedName }));
+        }
         if (requestId !== authSessionId.current) return;
         setToken(jwt);
         setUser(resolvedName);
         setUserId(current.userId);
         setProfileName(resolvedName);
         setProfileEmail(resolvedEmail);
-        notify(`Welcome back, ${resolvedName}!`, "success");
-        try {
-          await createProfile(jwt, { name: resolvedName, email: resolvedEmail });
-          if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_NAME_KEY);
-          if (typeof window !== "undefined") window.sessionStorage.removeItem(PENDING_PROFILE_KEY);
-          setProfileRetry(null);
-        } catch {
-          setProfileRetry({ userId: current.userId, name: resolvedName });
-          if (typeof window !== "undefined") window.sessionStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify({ userId: current.userId, name: resolvedName }));
-          notify("You are signed in, but account setup is incomplete.", "error", true);
-        }
+        setProfileRetry(profileFailed ? { userId: current.userId, name: resolvedName } : null);
+        closeAuth();
         setMode("dashboard");
+        // Sign-in happens on "/" and then moves to "/app", so hand the toast across the navigation.
+        if (profileFailed) window.sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: "You are signed in, but account setup is incomplete.", tone: "error" }));
+        else window.sessionStorage.setItem(FLASH_KEY, JSON.stringify({ text: `Welcome back, ${resolvedName}!`, tone: "success" }));
         router.replace("/app");
       }
     } catch (e) {
@@ -516,6 +524,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
         </> : <><button className="navlink" onClick={() => openAuth("login")}>Log in</button><button className="rounded-full bg-[#245543] px-4 py-2 font-medium text-white hover:bg-[#173d30]" onClick={() => openAuth("signup")}>Get started</button></>}</nav>
       </div>
     </header>}
+    <ConfirmDialog request={confirmRequest} busy={busy} onClose={()=>setConfirmRequest(null)}/>
     <Toast toast={toast ? { ...toast, action: toast.retry && profileRetry ? { label: "Retry profile setup", busyLabel: "Retrying…", onClick: () => void retryProfileCreation() } : undefined } : null} busy={busy} onClose={dismissToast}/>
     {mode === "profile" && user && <ProfileScreen username={profileName || user} email={profileEmail} userId={userId} token={token} groups={groups} profilePending={Boolean(profileRetry)} onBack={() => goTo("dashboard")} onLogout={logout} onNameSaved={name => { setProfileName(name); setUser(name); }} onOpenGroups={() => goTo("dashboard")} onNotify={notify} onRetryProfile={profileRetry ? () => void retryProfileCreation() : undefined}/>}
 
@@ -600,20 +609,20 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
           </section>
           {selected.isOrganizer && <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
             <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="font-ui text-xs uppercase tracking-wider text-[#a34343]">Organiser controls</p><h2 className="mt-1 font-serif text-2xl font-semibold">Ready to draw names?</h2><p className="mt-1 max-w-md text-sm text-[#68766b]">Everyone gets their match privately. Wishlists and restrictions lock once you start.</p></div>
-            <button disabled={busy || isDrawLocked} className="solid-button !py-2.5" onClick={()=>{if(confirm("Start the draw now? Participants will not be able to change wishlists or restrictions afterwards.")){setDrawing(true);const startedAt=Date.now();void runAction(()=>groupsApi.draw(token,selected.id),(res)=>`Draw generated successfully${res.participantCount ? ` for ${res.participantCount} participants` : ""}.`,{refreshGroup:true,refreshList:true}).finally(()=>window.setTimeout(()=>setDrawing(false),Math.max(0,2000-(Date.now()-startedAt))))}}}>Start Secret Santa draw</button></div>
-            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Remove a participant<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen && confirm(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`))void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?"Participant removed. A new sealed draw was generated.":res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true})}}>Remove participant</button></div>}
+            <button disabled={busy || isDrawLocked} className="solid-button !py-2.5" onClick={()=>{ask("Start the draw now? Participants will not be able to change wishlists or restrictions afterwards.",()=>{setDrawing(true);const startedAt=Date.now();void runAction(()=>groupsApi.draw(token,selected.id),(res)=>`Draw generated successfully${res.participantCount ? ` for ${res.participantCount} participants` : ""}.`,{refreshGroup:true,refreshList:true}).finally(()=>window.setTimeout(()=>setDrawing(false),Math.max(0,2000-(Date.now()-startedAt))))},{title:"Start the draw?",confirmLabel:"Start the draw"})}}>Start Secret Santa draw</button></div>
+            {removableParticipants.length > 0 && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] bg-[#fffdf7] p-4"><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Remove a participant<select value={dropoutTarget} onChange={e=>setDropoutTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label><label className="min-w-[180px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Reason (optional)<input value={dropoutReason} onChange={e=>setDropoutReason(e.target.value)} placeholder="Unable to participate" className="field-input mt-1"/></label><button disabled={busy || !dropoutTarget} className="rounded-full border border-[#d8c5bd] px-5 py-2.5 text-sm font-semibold text-[#a34343] disabled:opacity-50" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===dropoutTarget);if(chosen)ask(`Remove ${chosen.name} from this exchange? If someone has already revealed their match, the round will be frozen.`,()=>void runAction(()=>groupsApi.dropout(token,selected.id,dropoutTarget,dropoutReason),(res)=>res.status==="FROZEN"?"Participant removed. Because someone already revealed their match, this round is now FROZEN.":res.status==="REGENERATED"?"Participant removed. A new sealed draw was generated.":res.status==="REGENERATION_FAILED"?"Participant removed, but no valid redraw exists. Adjust restrictions or participants and draw again.":"Participant removed.",{refreshGroup:true,refreshList:true}),{title:"Remove participant?",confirmLabel:"Remove",danger:true})}}>Remove participant</button></div>}
           </section>}
           {selected.isOrganizer && <section className="rounded-[28px] border border-[#e4dac6] bg-[#fffdf7] p-6">
             <p className="font-ui text-xs uppercase tracking-wider text-[#a34343]">Group ownership</p>
             <h2 className="mt-1 font-serif text-2xl font-semibold">Hand over or close the group</h2>
             {removableParticipants.length > 0 ? <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4dac6] p-4">
               <label className="min-w-[200px] flex-1 text-xs font-semibold uppercase tracking-wider text-[#778276]">Make this person the organiser<select value={transferTarget} onChange={e=>setTransferTarget(e.target.value)} className="field-input mt-1"><option value="">Select a participant…</option>{removableParticipants.map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label>
-              <button disabled={busy || !transferTarget} className="outline-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen && confirm(`Make ${chosen.name} the organiser? You will become a regular participant.`))void runAction(()=>groupsApi.transfer(token,selected.id,transferTarget),`${chosen.name} is now the organiser.`,{refreshGroup:true,refreshList:true})}}>Make organiser</button>
-              <button disabled={busy || !transferTarget} className="solid-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen && confirm(`Make ${chosen.name} the organiser and leave this group?`))void runAction(async()=>{await groupsApi.transfer(token,selected.id,transferTarget);return groupsApi.leave(token,selected.id)},`${chosen.name} is now the organiser. You left the group.`,{goDashboard:true})}}>Make organiser &amp; leave</button>
+              <button disabled={busy || !transferTarget} className="outline-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen)ask(`Make ${chosen.name} the organiser? You will become a regular participant.`,()=>void runAction(()=>groupsApi.transfer(token,selected.id,transferTarget),`${chosen.name} is now the organiser.`,{refreshGroup:true,refreshList:true}),{title:"Hand over the group?",confirmLabel:"Make organiser"})}}>Make organiser</button>
+              <button disabled={busy || !transferTarget} className="solid-button" onClick={()=>{const chosen=removableParticipants.find(p=>p.userId===transferTarget);if(chosen)ask(`Make ${chosen.name} the organiser and leave this group? You will no longer be part of it.`,()=>void runAction(async()=>{await groupsApi.transfer(token,selected.id,transferTarget);return groupsApi.leave(token,selected.id)},`${chosen.name} is now the organiser. You left the group.`,{goDashboard:true}),{title:"Hand over and leave?",confirmLabel:"Make organiser & leave"})}}>Make organiser &amp; leave</button>
             </div> : <p className="mt-3 text-sm text-[#68766b]">Once someone else joins, you can hand the group over to them here.</p>}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ecd2cb] bg-[#fdf3f0] p-4">
               <div><p className="font-semibold text-[#8a3a32]">Delete this group</p><p className="mt-0.5 max-w-md text-sm text-[#8a5a52]">Removes the group, every participant&apos;s wishlist and the draw for everyone. This can&apos;t be undone.</p></div>
-              <button disabled={busy} className="rounded-full bg-[#b02a28] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#962220] disabled:opacity-50" onClick={()=>{if(confirm(`Delete “${selected.name}” for everyone? This can't be undone.`))void runAction(()=>groupsApi.remove(token,selected.id),"The group was deleted.",{goDashboard:true})}}>Delete group</button>
+              <button disabled={busy} className="rounded-full bg-[#b02a28] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#962220] disabled:opacity-50" onClick={()=>{ask(`Delete “${selected.name}” for everyone? Members, wishlists and draws will all be removed. This can't be undone.`,()=>void runAction(()=>groupsApi.remove(token,selected.id),"The group was deleted.",{goDashboard:true}),{title:"Delete this group?",confirmLabel:"Delete group",danger:true})}}>Delete group</button>
             </div>
           </section>}
         </div>
@@ -624,7 +633,7 @@ export function SecretSantaApplication({ protectedRoute = false }: { protectedRo
           {selected.isOrganizer && <ActionTile tone={3} delay={140} icon={<Settings size={20}/>} label="Group settings" hint="Budget, date and deadline" onClick={()=>goTo("settings")}/>}
           <ActionTile tone={2} delay={210} icon={<Sparkles size={20}/>} label="Reveal my recipient" hint="Only you will see it" onClick={async()=>{const value=await runAction(()=>groupsApi.assignment(token,selected.id),"Your assignment is ready.",{refreshGroup:true});if(value){setAssignment(value as Assignment);goTo("assignment")}}}/>
           {selected.inviteCode && <InviteCodeCard code={selected.inviteCode}/>}
-          {!selected.isOrganizer && <button className="w-full rounded-2xl border border-[#e4c8be] px-4 py-3 text-left font-ui text-sm text-[#a34343] hover:bg-[#f8ece8]" onClick={async()=>{if(confirm("Leave this exchange?"))await runAction(()=>groupsApi.leave(token,selected.id),"You left the group.",{goDashboard:true})}}>Leave group</button>}
+          {!selected.isOrganizer && <button className="w-full rounded-2xl border border-[#e4c8be] px-4 py-3 text-left font-ui text-sm text-[#a34343] hover:bg-[#f8ece8]" onClick={()=>{ask("Are you sure you want to leave this exchange?",()=>void runAction(()=>groupsApi.leave(token,selected.id),"You left the group.",{goDashboard:true}),{title:"Leave this exchange?",confirmLabel:"Leave",danger:true})}}>Leave group</button>}
         </aside>
       </div>
     </div>}
